@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "platform-mcp": {
+      "type": "http",
+      "url": "https://landing-zone.platform.lwsa.tech/mcp"
+    }
+  }
+}

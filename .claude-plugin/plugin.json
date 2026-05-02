@@ -1,0 +1,5 @@
+{
+  "name": "platform-dev",
+  "version": "0.1.0",
+  "description": "Skills + MCP wiring for the lwsa-tech platform developer landing zone. Encapsulates blueprint conventions, project bootstrap, sealing, db-shell, custom-domain, image workflow, and troubleshooting playbooks. MCP transport is served by the landing-zone backend at https://landing-zone.platform.lwsa.tech/mcp."
+}
