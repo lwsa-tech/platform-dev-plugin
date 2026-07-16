@@ -6,46 +6,101 @@ description: >-
   domain", or asks about Let's Encrypt / cert-manager / TLS for a
   service ingress. The platform handles cert provisioning automatically;
   the only manual step is the DNS CNAME, which must point at the
-  active-cluster failover anchor (`*.global.<env>.<org>.ingress.sh`).
+  service's failover-aware global hostname
+  (`<namespace>-<service>.global.<env>.<org>.ingress.sh`).
 ---
 
 # Custom Domain
 
-Stub — content pending.
+Two steps, in either order — nothing happens until both are true:
 
-## Outline
+1. **DNS**: CNAME your domain to the service's **global** hostname.
+2. **Blueprint**: add the domain to `services[].ingress.hosts`.
 
-- **Always CNAME to the active-cluster failover anchor.**
-  ```
-  www.example.com  CNAME  <service>.<namespace>.global.<env>.<org>.ingress.sh
-  ```
-  Example: `www.giba.tech CNAME wp.portal.global.prod.demo.ingress.sh`.
-- **Never CNAME to a cluster-specific name.** The platform fails over
-  between clusters within an org by re-pointing the `*.global.<env>.<org>.ingress.sh`
-  wildcard; cluster-local names move with their cluster.
-- **Add the host to `services[].ingress.hosts`** in the blueprint:
-  ```yaml
-  services:
-    - name: wp
-      image: wordpress:php8.3-apache
-      plan: small
-      port: 80
-      ingress:
-        enabled: true
-        hosts:
-          - www.example.com
-  ```
-- **cert-manager mints a Let's Encrypt cert via HTTP-01** as soon as the
-  CNAME chain resolves. First request after rollout may take ~30s while
-  the order completes.
-- **Standby / recovery clusters mint nothing.** Custom-domain validation
-  only happens against the active cluster.
-- **Multiple hostnames** — list them all under `hosts:`. cert-manager
-  issues a SAN cert covering all of them.
-- **Wildcards** — not supported in v1 (HTTP-01 doesn't do wildcards).
-  Use DNS-01 outside the platform if you need a wildcard.
+## 1. The CNAME
 
-## Sources
+Every ingress-enabled service gets two auto-hostnames:
 
-- Failover anchor wildcard: `~/platform-modules/common/main.tf:40-47`
-- Ingress template: `~/platform-charts/charts/render/templates/_service.yaml`
+- `<namespace>-<service>.global.<env>.<org>.ingress.sh` — **failover
+  anchor**; always points at the org's *active* cluster. **CNAME here.**
+- `<namespace>-<service>.<cluster>.local.<env>.<org>.ingress.sh` —
+  pinned to one cluster. **Never CNAME here** — when the platform fails
+  over to another cluster, the global name follows automatically and the
+  cluster-local name doesn't.
+
+Real example (from the platform's own test suite):
+
+```
+echo3.giba.tech.  CNAME  hello-echo3.global.staging.develop.ingress.sh.
+```
+
+(namespace `hello`, service `echo3`, env `staging`, org `develop`.)
+
+Apex domains (`example.com` itself) can't carry a true CNAME — use your
+DNS provider's ALIAS/ANAME/flattening feature, or put the app on
+`www.example.com`.
+
+## 2. The blueprint
+
+```yaml
+services:
+  - name: wp
+    image: wordpress:php8.3-apache
+    plan: small
+    port: 80
+    ingress:
+      enabled: true
+      hosts:
+        - www.example.com
+        - example.com          # list every hostname you CNAME'd
+```
+
+The auto-generated hostnames stay active alongside your custom ones.
+`ingress.sourceRanges` (CIDR list) is available if the service must be
+IP-restricted — it applies to all hosts on the Ingress.
+
+## Certificates — automatic, but chain-dependent
+
+cert-manager issues one Let's Encrypt certificate covering all entries
+in `hosts` (SAN cert, stored as Secret `<service>-tls`), using an
+**HTTP-01** challenge. That means:
+
+- The cert can only be minted **after** your CNAME resolves to the
+  active cluster — Let's Encrypt must reach
+  `http://www.example.com/.well-known/acme-challenge/...` through the
+  platform's ingress. DNS first, then patience: allow DNS TTL +
+  ~30–60s for the ACME order after the first request.
+- Wildcard hosts (`*.example.com`) are **not supported** — HTTP-01
+  can't validate wildcards. List hostnames explicitly, or terminate the
+  wildcard outside the platform.
+- Standby / recovery clusters deliberately mint nothing (the challenge
+  wouldn't reach them). Certs re-issue automatically on the cluster
+  that becomes active.
+
+## Verify
+
+```bash
+# 1. DNS chain: custom → global → cluster → LB IP
+dig +short www.example.com          # should show the global CNAME, then an IP
+# 2. Cert status (users.view suffices)
+kubectl get certificate -n <namespace>
+kubectl describe certificate <service>-tls -n <namespace>   # Ready=True?
+# 3. End to end
+curl -sv https://www.example.com -o /dev/null 2>&1 | grep -E 'subject|issuer'
+```
+
+If the Certificate hangs in `Ready=False`, `kubectl describe order -n
+<namespace>` shows the pending HTTP-01 challenge — almost always the
+CNAME isn't resolving yet or points at a cluster-local name.
+
+## Removing a domain
+
+Delete the entry from `hosts`, push, then prune the Ingress change:
+the platform syncs without prune by default, so run
+`argocd app sync argocd/<repo>-blueprint --prune --grpc-web` if the old
+host lingers. Keep the DNS record until the app stops serving it.
+
+## See also
+
+- `convention-cheatsheet` §6 — hostname formulas.
+- `troubleshoot` — "custom domain returns 404 / no cert".

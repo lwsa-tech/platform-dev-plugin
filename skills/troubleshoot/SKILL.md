@@ -3,44 +3,156 @@ name: troubleshoot
 description: >-
   Use this skill when a developer reports a deployment problem on the
   platform — ArgoCD app stuck OutOfSync or Degraded, sealed secret won't
-  decrypt, pods CrashLooping, ingress returning 404 / cert-manager hasn't
-  minted a cert, custom domain not resolving, restore Job failing,
-  alerts not reaching Slack, service can't reach another namespace, RWO
-  PVC blocking a multi-replica rollout. Maps each symptom to the
-  underlying cause and the fix.
+  decrypt, pods Pending or CrashLooping, image pull errors, ingress
+  returning 404 / cert-manager not minting a cert, custom domain not
+  resolving, restore failing, alerts not reaching Slack, cross-namespace
+  traffic blocked, RWO volume blocking a multi-replica rollout, pod
+  rejected by Pod Security, or a namespace stuck Terminating. Maps each
+  symptom to the underlying cause and the fix.
 ---
 
 # Troubleshoot
 
-Stub — content pending.
+First moves for almost anything:
 
-## Outline (symptom → cause → fix)
+```bash
+argocd app get argocd/<repo>-blueprint --grpc-web --hard-refresh   # what does GitOps think?
+kubectl get pods -n <namespace>                                    # what is actually running?
+kubectl describe pod <pod> -n <namespace>                          # events tell the story
+kubectl logs <pod> -n <namespace> [--previous]
+```
 
-- **"Sealed secret can't be decrypted."** Almost always scope mismatch.
-  Re-seal with the correct namespace + name; see `seal-secret` skill
-  failure-modes section.
-- **"ArgoCD app stuck OutOfSync."** Hard-refresh the app
-  (`argocd app get argocd/<app> --grpc-web --hard-refresh`); if a
-  resource is genuinely orphaned, a sync with `--prune` is required.
-- **"Pod stuck Pending."** Check `kubectl describe pod` — usually one of:
-  PVC not bound (RWO + replicas > 1), node selector mismatch, image
-  pull error.
-- **"Custom domain returns 404 / no cert."** CNAME chain not resolving
-  yet, or CNAME pointing at a cluster-specific name instead of
-  `*.global.<env>.<org>.ingress.sh`. See `custom-domain` skill.
-- **"Service can't reach another namespace."** Default Cilium ingress is
-  same-cluster allow-all; cross-namespace is blocked unless `allowFrom`
-  / `allowTo` is set on one side. See `convention-cheatsheet` §5.
-- **"Restore Job failed."** `dbServer.restoreFrom` requires the source
-  db to exist *now* and be the same type. Check the operator's
-  CR / events.
-- **"Alerts not in Slack."** Channel exists? Alertmanager webhook
-  installed? Both must be true; the blueprint can't create either.
-- **"Multi-replica deployment fails after adding a volume."** PVCs are
-  RWO; `replicas` must be `1` when `mountVolumes` is set.
-- **"Image pull errors after a tag bump."** Tag never pushed, or pushed
-  to the wrong registry, or `latest` was reused (ArgoCD doesn't see
-  re-pushes of mutable tags — restart manually or use immutable tags).
-- **"`pathsExist` failing."** The render chart adds an init container
-  that probes paths; missing files in the image are surfaced as init
-  failures.
+`users.view` suffices for all of the above. Grafana (link on the landing
+zone's Pointers page) has the namespace's metrics and logs.
+
+## ArgoCD
+
+**App stuck OutOfSync after a push.** Hard-refresh (command above). If
+it stays OutOfSync because you *removed* something from the blueprint:
+the platform syncs with `prune: false`, so deletions linger until
+`argocd app sync argocd/<repo>-blueprint --prune --grpc-web`.
+
+**"resource ... is not permitted in project ..." on sync.** Your
+`<env>/helm/` chart is templating a cluster-scoped resource (CRD,
+ClusterRole, ...) or targeting another namespace. Cluster scope needs
+trust — see `request-trust`. Another namespace is never allowed.
+
+**`<repo>-chart` app doesn't exist.** The Application is only generated
+when `<env>/helm/Chart.yaml` exists on the default branch. Also check
+template filenames: files starting with `_` are Helm partials and render
+nothing.
+
+**App Healthy but my change isn't live.** You re-pushed a mutable image
+tag (`latest`) — the manifest didn't change, so nothing rolled. Use
+immutable tags; see `images-and-registry`.
+
+## Pods
+
+**Pending.** `kubectl describe pod` and read the events:
+- `Multi-Attach error` / `volume ... already used by` — an RWO volume is
+  attached elsewhere. Usually `replicas > 1` with `mountVolumes` (must
+  be 1), or a stuck old pod still holding the volume.
+- `Insufficient cpu/memory` — plan too large for the nodes, or the
+  cluster is scaling up; give the autoscaler a minute, then downsize.
+
+**ImagePullBackOff.** See the table in `images-and-registry`: tag never
+pushed / typo; private registry not in the org's node-level credentials
+(operator fix — never add `imagePullSecrets` yourself); arm64-only image
+(nodes are amd64).
+
+**CrashLoopBackOff.** `kubectl logs --previous`. Platform-specific
+causes worth checking before app bugs: the container ignores `PORT`
+(default 10000 — set `port:` to what the image actually listens on);
+missing env vars because `envVarsFrom` names don't match the dbServer /
+secret name; DB not ready yet on first deploy (operators take a few
+minutes to bootstrap a new dbServer).
+
+**Pod rejected: `violates PodSecurity "baseline:latest"`.** The workload
+wants privileged / hostPath / hostNetwork. Untrusted namespaces enforce
+`baseline`; this needs trust — `request-trust`.
+
+**Rollouts briefly take the service down.** Expected when a service
+mounts a volume: RWO forces the Recreate strategy (old pod must release
+the volume before the new one starts).
+
+## Secrets
+
+**"no key could decrypt secret."** Scope mismatch 90% of the time — the
+value was sealed for a different namespace/name than where it landed.
+Re-seal with the exact `namespace` + `name` used in the blueprint. The
+other 10%: sealed against the wrong env's cert (each env's active
+cluster has its own key — dev ciphertext never decrypts in prod).
+Details and rotation: `seal-secret`.
+
+**Env var from a secret missing in the container.** The
+`envVarsFrom.secrets[].name` must match the `secrets[].name` entry, and
+`mappings` keys are `ENV_VAR: secretKey` — a mapping to a nonexistent
+key injects nothing.
+
+## Networking
+
+**Service A (namespace X) can't reach service B (namespace Y).**
+Default Cilium policy allows same-namespace and blocks cross-namespace.
+One side must declare it: B's `allowFrom.services: [{namespace: X,
+name: A}]` **or** A's `allowTo.services: [{namespace: Y, name: B}]` —
+one side only, never both. In-cluster URL is `http://<service>.<namespace>`.
+
+**Egress to an external API fails.** Only relevant if the service sets
+`egress.enabled: false` — then every external target needs an entry in
+`toFQDNs` / `toCIDRs`. Remember `toFQDNs` items take `pattern` OR
+`host`, not both.
+
+**LoadBalancer (`expose`) unreachable.** Check `sourceRanges` — your
+client IP must be inside one of the CIDRs.
+
+## Ingress and domains
+
+**Auto hostname 404s.** Is `ingress.enabled: true` on the service? Is
+the pod Ready (nginx only routes to ready endpoints)? Hostname formula
+is `<namespace>-<service>.global.<env>.<org>.ingress.sh` — hyphen
+between namespace and service, not a dot.
+
+**Custom domain: no cert / 404 / TLS errors.** Almost always the CNAME —
+it must point at the **global** hostname (never a `<cluster>.local.`
+name) and must resolve publicly before cert-manager's HTTP-01 challenge
+can pass. Diagnose: `kubectl describe certificate <service>-tls -n
+<namespace>` and `kubectl describe order -n <namespace>`. Full recipe in
+`custom-domain`. Wildcards are unsupported by design.
+
+## Databases
+
+**`restoreFrom` restore failed.** The source dbServer must exist *now*,
+be the same type, and have backups. Check the operator's CR and events:
+`kubectl get <pxc|cluster|psmdb> -n <namespace>` /
+`kubectl describe job -n <namespace>`. Test restores in a non-prod env.
+
+**dbServer stuck initializing.** `kubectl get events -n <namespace>
+--sort-by=.lastTimestamp | tail -20`. Common: PVC pending (storage
+capacity), plan too small for the engine (psmdb and rabbitmq require
+≥ `micro`).
+
+## Alerts
+
+**Nothing arrives in Slack.** Three conditions, all required: blueprint
+has `alerting.enabled: true` with `alerting.slack.channel`; the channel
+exists; an operator installed the Alertmanager webhook/bot in the
+channel. The blueprint cannot create the channel or the webhook.
+
+## Access
+
+**`kubectl exec` / port-forward → Forbidden.** You're in `users.view`
+(or nothing), not `users.debug`. Ask the team to add you to the
+blueprint's `users.debug` and push.
+
+**Namespace stuck Terminating (during teardown).** The platform layer
+was deleted before the workload layer, and a finalizer (typically a
+Percona backup Job) wedged it. Prevention is the ordered teardown in
+`project-lifecycle`; the cure is an operator removing the finalizer by
+hand.
+
+## Still stuck?
+
+Grafana logs + `kubectl get events -n <namespace>
+--sort-by=.lastTimestamp` answer most of the rest. Escalate to the
+platform team with: the app name, the ArgoCD sync status, and the
+relevant `describe` output.

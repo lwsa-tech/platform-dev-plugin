@@ -5,40 +5,106 @@ description: >-
   transfer it to another org, archive it, or asks "what happens to the
   data when I delete the repo?". The platform's lifecycle model is
   deliberately minimal — create via the landing zone, edit via push,
-  delete via SCM-repo deletion. No rename, no transfer.
+  delete via an explicit three-step teardown. No rename, no transfer.
+  Deleting the SCM repo alone removes NOTHING from the cluster.
 ---
 
 # Project Lifecycle
 
-Stub — content pending.
+- **Create** — landing zone → New Project, or the `create-project`
+  skill. Seeds README, `.gitignore`, `<env>/blueprint.yaml`,
+  `<env>/helm/`.
+- **Update** — edit the blueprint (or `<env>/helm/`), push. ArgoCD syncs
+  additions and changes automatically; **removals need a prune**:
+  `argocd app sync argocd/<repo>-blueprint --prune --grpc-web`.
+- **Delete** — three ordered steps, below.
+- **No rename, no transfer** — see the end.
 
-## Outline
+## Deleting a project
 
-- **Create.** Landing zone → New Project, or `create-project` skill, or
-  POST `/api/orgs/{org}/projects`. Seeds the starter (README,
-  `.gitignore`, `<env>/blueprint.yaml`, `<env>/helm/`).
-- **Update.** Edit `<env>/blueprint.yaml`, push. ArgoCD picks the change
-  up automatically; explicit refresh / sync if you don't want to wait.
-- **Delete.** Delete the SCM repo. The project's ApplicationSet entry
-  disappears; ArgoCD prunes the Namespace, AppProject, all RoleBindings,
-  Secrets, PVCs (yes — including data-bearing PVCs), and any DB-server
-  CRs. There is no undelete. **Back up anything you care about first.**
-- **No rename.** The project name is the Namespace name and the
-  AppProject name; renaming would break the ApplicationSet generator's
-  identity tracking and orphan in-flight resources. If you really need a
-  new name, create a fresh project, copy `<env>/blueprint.yaml` (with
-  the new name), point apps at the new namespace, then delete the old
-  repo.
-- **No transfer.** Cross-org transfer is unsupported — the SCM token
-  scope, the AppProject mapping, and the registry scope all assume the
-  project lives in its original org's GitOps host.
-- **Archiving.** No first-class archive. The closest thing: empty out
-  the blueprint (no `services`, no `dbServers`, etc.) so ArgoCD prunes
-  workloads but leaves the AppProject in place — useful as a parking
-  state before full delete.
+Background you need to understand first: the platform's ApplicationSets
+run in `create-update` mode — they create and update Applications but
+**never delete them** (a deliberate data-safety decision; a glitchy SCM
+listing must not be able to cascade-delete your databases). So deleting
+the SCM repo does **not** tear anything down. Teardown is explicit, and
+it's yours to run — it requires being in the project's `users.debug`
+list (that role carries the ArgoCD `delete` permission).
 
-## Per-provider delete commands
+A project has up to three Applications: `<repo>-platform` (Namespace +
+AppProject), `<repo>-blueprint` (workloads), `<repo>-chart` (the
+`<env>/helm/` chart, if any). **Run the steps in this order:**
 
-- GitHub: `gh repo delete <org>/<name> --yes`
-- GitLab: `glab repo delete <group>/<name> --yes`
-- AzDO: `az repos delete --name <name> --org <org> --project <project>`
+### 1. Delete the repo in the SCM
+
+```bash
+gh repo delete <org>/<repo> --yes          # GitHub
+glab repo delete <group>/<repo> --yes      # GitLab
+az repos delete --name <repo> --org https://dev.azure.com/<org> --project <team-project>  # AzDO
+```
+
+This stops the ApplicationSet from re-discovering the project. If you
+delete Applications while the repo still exists, the appset **recreates
+them on its next scan** ("flap-back") — and a later cascade delete then
+destroys data *and* leaves a fresh empty project behind. Repo first,
+always.
+
+### 2. Delete the workload layer — and wait
+
+```bash
+argocd login <argocd-host> --sso --grpc-web
+argocd app delete <repo>-blueprint <repo>-chart --cascade --grpc-web
+```
+
+(Only the apps that exist — `<repo>-chart` may not.) This destroys the
+databases and workloads **while their operators are still alive to
+drain them** — e.g. removing the finalizers on Percona backup Jobs.
+**Wait until the namespace's pods and Jobs are gone** before step 3:
+
+```bash
+kubectl get pods,jobs -n <namespace>   # until empty
+```
+
+### 3. Delete the platform layer — last
+
+```bash
+argocd app delete <repo>-platform --cascade --grpc-web
+```
+
+`--cascade` removes the Namespace, AppProject, Secrets and **the PVCs
+with your data. There is no undelete.** Back up anything you care about
+first (`users.debug` + `kubectl exec`/dump before you start).
+
+Why platform-last: if the Namespace starts terminating while databases
+are still being destroyed, a backup Job with a live finalizer wedges the
+Namespace in `Terminating` indefinitely — an operator then has to
+intervene by hand.
+
+**Multi-env / multi-cluster projects:** repeat steps 2–3 on every
+cluster (each has its own ArgoCD: `argocd login` against each host, then
+the deletes).
+
+## No rename, no transfer
+
+The project name **is** the repo name, the Namespace, and the
+AppProject; ArgoCD's generator tracks identity by it. Renaming the repo
+would orphan everything in flight, and cross-org transfer breaks the
+SCM-token / AppProject / registry mapping. The supported path:
+
+1. Create a new project with the new name.
+2. Copy `<env>/blueprint.yaml` over; re-seal secrets (sealed values are
+   bound to the namespace — see `seal-secret`), migrate data.
+3. Tear the old project down (procedure above).
+
+## Parking (the closest thing to "archive")
+
+Empty the blueprint (remove `services`, `dbServers`, etc.), push, then
+`argocd app sync argocd/<repo>-blueprint --prune --grpc-web`. Workloads
+and their costs go away; the Namespace, AppProject and repo remain, and
+restoring is just a `git revert`. Note volumes/PVCs declared in the
+blueprint are pruned with it — data parked this way is data deleted.
+
+## See also
+
+- `create-project` — creation flow per SCM provider.
+- `seal-secret` — why sealed values don't survive a rename.
+- `convention-cheatsheet` §11 — lifecycle summary.
