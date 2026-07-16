@@ -123,16 +123,21 @@ For the GitLab path, this is done for you. For GitHub / AzDO, create
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/lwsa-tech/platform-static/main/schemas/blueprint.json
-name: <project-name>
 users:
-  view:  ["<your email>"]
-  debug: ["<your email>"]
-slack:
-  channel: "<your-team>-<env>"
-# add services / dbServers below — see the Conventions tab on the landing zone
-services: []
-dbServers: []
+  view: []
+  debug:
+    - <your email>
+
+alerting:
+  enabled: true
+  slack:
+    channel: "#<project-name>-<env>-alerts"
+
+# add services / dbServers below — see the author-blueprint skill
 ```
+
+The namespace and AppProject take their name from the **repo name** — the
+blueprint has no `name` field.
 
 Useful references:
 

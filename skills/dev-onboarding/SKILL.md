@@ -81,9 +81,9 @@ The starter seeds:
 
 - `README.md`
 - `.gitignore`
-- `<env>/blueprint.yaml` with `name`, `users.view: [<your email>]`,
-  `users.debug: [<your email>]`, `slack.channel`, and a `$schema`
-  pointer to `~/platform-static/schemas/blueprint.json`.
+- `<env>/blueprint.yaml` with `users.debug: [<your email>]`, an
+  `alerting.slack.channel`, and a `$schema` pointer to the blueprint
+  JSON schema.
 - `<env>/helm/` skeleton (empty `Chart.yaml`, `values.yaml`,
   `templates/`).
 
@@ -124,7 +124,7 @@ ArgoCD UI:
   are all `Synced` + `Healthy`.
 
 Hostname:
-- Default: `https://web.<your-namespace>.global.<env>.<org>.ingress.sh`.
+- Default: `https://<your-namespace>-web.global.<env>.<org>.ingress.sh`.
 - Cert is provisioned by Let's Encrypt automatically; first request may
   take ~30s while the order completes.
 

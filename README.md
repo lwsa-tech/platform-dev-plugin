@@ -31,4 +31,8 @@ skills/<skill>/SKILL.md      # one directory per skill
 
 ## Status
 
-Slice 15 (repo bootstrap) — done. Slices 16a/16b (skills) — in progress.
+All 12 skills have full content: 4 load-bearing (`convention-cheatsheet`,
+`dev-onboarding`, `create-project`, `seal-secret`) and 8 fleshed out from
+the original stubs (`author-blueprint`, `helm-chart-author`,
+`images-and-registry`, `db-shell`, `custom-domain`, `troubleshoot`,
+`request-trust`, `project-lifecycle`).

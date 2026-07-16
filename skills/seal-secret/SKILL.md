@@ -43,7 +43,8 @@ sealed values plus a paste-ready blueprint snippet:
 ```yaml
 secrets:
   - name: my-api-keys
-    sealedData:
+    namespace: my-app        # must match the project namespace
+    data:
       STRIPE_KEY: AgB...
       SENDGRID_KEY: AgC...
 ```
@@ -74,7 +75,7 @@ Response:
     "STRIPE_KEY": "AgB...",
     "SENDGRID_KEY": "AgC..."
   },
-  "snippet": "secrets:\n  - name: my-api-keys\n    sealedData:\n      STRIPE_KEY: ...\n      SENDGRID_KEY: ..."
+  "snippet": "- name: my-api-keys\n  namespace: my-app\n  data:\n    STRIPE_KEY: ...\n    SENDGRID_KEY: ..."
 }
 ```
 
@@ -121,7 +122,8 @@ endpoint.
 # my-app/dev/blueprint.yaml
 secrets:
   - name: my-api-keys              # K8s Secret name in the namespace
-    sealedData:
+    namespace: my-app              # must match the project namespace
+    data:
       STRIPE_KEY: AgB...
       SENDGRID_KEY: AgC...
 

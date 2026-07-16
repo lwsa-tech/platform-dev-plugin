@@ -20,28 +20,32 @@ doubt, read the template — this skill is regenerated from those files.
 ## 1. Blueprint structure
 
 A blueprint is a single YAML file at `<env>/blueprint.yaml` per project
-repo. Top-level keys (all optional except `name`):
+repo. All top-level keys are optional; the Namespace and AppProject take
+their name from the **repo name**, not from the blueprint. Top-level keys:
 
 | Key | Renders into |
 |---|---|
-| `name` | The Kubernetes Namespace and the AppProject |
-| `users.view` | AppProject `read-only` role + namespace `view` RoleBinding |
-| `users.debug` | AppProject `debug` role + namespace `debug` RoleBinding (includes `pod/exec`) |
+| `users.view` | AppProject `view` role + namespace `view` RoleBinding |
+| `users.debug` | AppProject `debug` role + namespace `debug` RoleBinding (includes `pods/exec`) |
 | `services` | Deployment + ClusterIP Service + CiliumNetworkPolicy |
-| `dbServers` | CR for the matching operator (CNPG / PXC / PSMDB / FerretDB / Dragonfly / RabbitMQ) |
+| `dbServers` | CR for the matching operator (CNPG / PXC / PSMDB / FerretDB / Dragonfly) |
+| `searches` | Elasticsearch (ECK) + optional Kibana |
+| `messageBrokers` | RabbitMQ cluster |
 | `secrets` | Sealed-secret-backed Kubernetes Secrets |
+| `configmaps` | ConfigMap |
 | `volumes` | PVC (gp3, RWO by default) |
 | `cronjobs` | CronJob + per-job CiliumNetworkPolicy |
-| `jobs` | Run-once Job + CiliumNetworkPolicy |
-| `slack.channel` | AlertmanagerConfig in the project namespace |
+| `jobs` | Run-once Job (optionally an ArgoCD hook) |
+| `alerting.slack.channel` | AlertmanagerConfig routing the namespace's alerts to Slack |
 
 ## 2. Plans (CPU / memory tiers)
 
-Source: `~/platform-modules/common/variables.tf` `local.plans`.
+Source: `~/platform-modules/common/variables.tf` `local.plans`. The
+blueprint schema exposes `pico` through `4xlarge` (a smaller `femto` tier
+exists platform-side but is not selectable in blueprints).
 
 | Plan | Requests CPU / mem | Limits CPU / mem |
 |---|---|---|
-| femto | 10m / 128Mi | 125m / 128Mi |
 | pico | 20m / 256Mi | 250m / 256Mi |
 | nano | 40m / 512Mi | 500m / 512Mi |
 | micro | 75m / 1Gi | 1 / 1Gi |
@@ -109,7 +113,9 @@ See the `seal-secret` skill for the workflow.
 
 ## 5. Network policies (Cilium)
 
-- **Ingress default**: allow from anything in the same Kubernetes cluster.
+- **Ingress default**: allow from the same namespace (plus platform
+  entities: Prometheus scraping, ingress-nginx for exposed services).
+  Cross-namespace traffic is blocked unless declared.
 - **Egress default**: allow-all unless `egress.enabled: false` (then only
   the explicitly listed allowed targets).
 - **Inter-namespace traffic** uses the auto-applied pod labels:
@@ -123,12 +129,12 @@ See the `seal-secret` skill for the workflow.
 ## 6. Ingress and custom domains
 
 - **Default hostnames** (rendered automatically when `ingress.enabled: true`):
-  - Cluster-local: `<service>.<namespace>.<cluster>.<env>.<org>.ingress.sh`.
-  - Active-cluster (failover-aware): `<service>.<namespace>.global.<env>.<org>.ingress.sh`.
+  - Cluster-local: `<namespace>-<service>.<cluster>.local.<env>.<org>.ingress.sh`.
+  - Active-cluster (failover-aware): `<namespace>-<service>.global.<env>.<org>.ingress.sh`.
 - **Custom hostnames**: list under `services[].ingress.hosts`. Each must
-  CNAME to `<service>.<namespace>.global.<env>.<org>.ingress.sh` — never to
-  a cluster-specific name. cert-manager mints a Let's Encrypt cert
-  automatically once the CNAME chain resolves.
+  CNAME to `<namespace>-<service>.global.<env>.<org>.ingress.sh` — never
+  to a cluster-specific name. cert-manager mints a Let's Encrypt cert
+  automatically (HTTP-01) once the CNAME chain resolves.
 - **Standby / recovery clusters emit no certs**, by design. Custom-domain
   validation happens only against the active cluster.
 
@@ -151,23 +157,26 @@ See the `custom-domain` skill for the exact CNAME template.
 
 Source: `~/platform-charts/charts/platform-project/templates/`.
 
-- **Default**: AppProject is namespace-scoped. PSS label is `restricted`.
+- **Default**: AppProject is namespace-scoped
+  (`clusterResourceWhitelist: []`). PSS label is `baseline`.
   Cluster-scoped resources (CRDs, ClusterRoles, etc.) cannot be created
   from the project's blueprint or `<env>/helm/`.
-- **Trusted projects** (operator decision, listed in the cluster's
+- **Trusted projects** (operator decision, listed in the env's
   `trusted_projects` set) get PSS `privileged` and
   `clusterResourceWhitelist: [*/*]`. Used sparingly — see the
   `request-trust` skill.
-- **`users.view`** → AppProject `read-only` role + namespace `view`
-  RoleBinding (read everything in the namespace; no exec).
-- **`users.debug`** → AppProject `debug` role + namespace `debug`
-  RoleBinding. Includes `pods/exec`. This is the path for `db-shell`
-  workflows.
+- **`users.view`** → AppProject `view` role (get/sync app, read logs) +
+  namespace `view` RoleBinding (read everything except Secrets; no exec).
+- **`users.debug`** → all of view, plus a `debug` RoleBinding
+  (`pods/exec`, `pods/portforward`, read Secrets, scale) and the ArgoCD
+  `debug` role (actions, exec, cascade delete). This is the path for
+  `db-shell` workflows and for project teardown.
 
 ## 9. Slack alerting
 
-`slack.channel` populates the per-namespace AlertmanagerConfig. Two
-prerequisites are out of band of the blueprint:
+`alerting.slack.channel` (with `alerting.enabled: true`) populates the
+per-namespace AlertmanagerConfig. Two prerequisites are out of band of
+the blueprint:
 
 1. The channel must exist in the workspace.
 2. The Alertmanager webhook must be installed in the channel by an op.
@@ -190,10 +199,14 @@ A blueprint-only change cannot create the channel.
 
 - **Create** = New Project on the landing zone (or `create-project` skill).
   Seeds README, `.gitignore`, `<env>/blueprint.yaml`, `<env>/helm/`.
-- **Update** = edit `blueprint.yaml`, push, ArgoCD syncs.
-- **Delete** = delete the SCM repo. ArgoCD prunes everything that the
-  blueprint produced (Namespace, AppProject, Secrets, PVCs — yes, including
-  data-bearing PVCs). There is no undelete.
+- **Update** = edit `blueprint.yaml`, push, ArgoCD syncs (removals need
+  an explicit sync with `--prune`).
+- **Delete** = explicit three-step teardown: delete the SCM repo (stops
+  rediscovery — by itself it removes **nothing** from the cluster), then
+  `argocd app delete` the workload apps (`-blueprint`, `-chart`) with
+  `--cascade`, then the `-platform` app last. Destroys Namespace,
+  AppProject, Secrets and data-bearing PVCs; there is no undelete. Full
+  procedure and the reasons for the ordering: `project-lifecycle` skill.
 - **No rename, no transfer.** Renaming would break ArgoCD's
   ApplicationSet generator and the namespace; transferring across orgs
   would break the SCM-token / AppProject mapping.
