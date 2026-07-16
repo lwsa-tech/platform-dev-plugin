@@ -124,7 +124,8 @@ ArgoCD UI:
   are all `Synced` + `Healthy`.
 
 Hostname:
-- Default: `https://<your-namespace>-web.global.<env>.<org>.ingress.sh`.
+- Default: `https://<your-namespace>-web.global.<env>.<org>.ingress.sh`
+  (namespace and service joined by a hyphen).
 - Cert is provisioned by Let's Encrypt automatically; first request may
   take ~30s while the order completes.
 
