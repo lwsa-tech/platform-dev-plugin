@@ -93,14 +93,17 @@ key injects nothing.
 
 **Service A (namespace X) can't reach service B (namespace Y).**
 Default Cilium policy allows same-namespace and blocks cross-namespace.
-One side must declare it: B's `allowFrom.services: [{namespace: X,
-name: A}]` **or** A's `allowTo.services: [{namespace: Y, name: B}]` —
-one side only, never both. In-cluster URL is `http://<service>.<namespace>`.
+Both sides must declare it: A's `allowTo.services: [{namespace: Y,
+name: B}]` AND B's `allowFrom.services: [{namespace: X, name: A}]` —
+the default egress does not cover other namespaces, so one side alone
+is not enough. In-cluster URL is `http://<service>.<namespace>`.
 
-**Egress to an external API fails.** Only relevant if the service sets
-`egress.enabled: false` — then every external target needs an entry in
-`toFQDNs` / `toCIDRs`. Remember `toFQDNs` items take `pattern` OR
-`host`, not both.
+**Egress to an external API fails.** The service is restricting egress:
+`egress.enabled: false` closes external egress entirely (the
+`toFQDNs`/`toCIDRs` lists are ignored), and `enabled: true` with
+`toFQDNs`/`toCIDRs` declared lets only the listed destinations through —
+the external target needs a matching entry. Remember `toFQDNs` items
+take `pattern` OR `host`, not both.
 
 **LoadBalancer (`expose`) unreachable.** Check `sourceRanges` — your
 client IP must be inside one of the CIDRs.

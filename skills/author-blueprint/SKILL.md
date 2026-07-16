@@ -83,12 +83,16 @@ Required: `name`, `image`, `plan`. Everything else opts in:
   `ownership: "uid:gid"` runs a chown init container.
 - `mountConfigMaps[] {name, path}` — keys become files under `path`.
 - `allowFrom {services[], cronjobs[]}` / `allowTo {services[]}` —
-  cross-namespace Cilium rules; each entry is `{namespace, name}`. Pick
-  ONE side (the receiving side's `allowFrom` or the caller's `allowTo`),
-  never both. Same-namespace traffic is always allowed.
-- `egress {enabled, toCIDRs[], toFQDNs[]}` — `enabled: false` blocks all
-  egress except DNS and the explicit allowances. `toFQDNs` entries take
-  `pattern` (e.g. `'*.ubuntu.com'`) **or** `host`, not both.
+  cross-namespace Cilium rules; each entry is `{namespace, name}`. Both
+  sides are required for traffic to flow: `allowTo` on the caller AND
+  `allowFrom` on the receiver — the default egress does not cover other
+  namespaces. Same-namespace traffic is always allowed.
+- `egress {enabled, toCIDRs[], toFQDNs[]}` — with `enabled: true`,
+  declaring `toCIDRs`/`toFQDNs` suppresses the default allow-all rule so
+  only the listed destinations (plus the always-on DNS, S3/MinIO and
+  intra-namespace) pass; `enabled: false` closes external egress
+  entirely and the lists are ignored. `toFQDNs` entries take `pattern`
+  (e.g. `'*.ubuntu.com'`) **or** `host`, not both.
 - `autoscaling {enabled, minReplicas, maxReplicas, triggers[]}` — KEDA.
   Default trigger (when `triggers` omitted) is CPU at 200% utilization;
   `minReplicas: 0` scales to zero. Trigger shape is KEDA-native:

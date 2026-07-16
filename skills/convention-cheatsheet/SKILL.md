@@ -119,12 +119,16 @@ See the `seal-secret` skill for the workflow.
 - **Ingress default**: allow from the same namespace (plus platform
   entities: Prometheus scraping, ingress-nginx for exposed services).
   Cross-namespace traffic is blocked unless declared.
-- **Egress default**: allow-all unless `egress.enabled: false` (then only
-  the explicitly listed allowed targets).
+- **Egress default**: allow-all to outside the cluster, plus the
+  always-on DNS, S3/MinIO and same-namespace traffic. Declaring
+  `toCIDRs`/`toFQDNs` (with `enabled: true`) replaces the allow-all rule
+  with only the listed destinations; `enabled: false` closes external
+  egress entirely (the lists are ignored). Other namespaces are NOT
+  covered by the default — they require `allowTo`.
 - **Inter-namespace traffic** uses the auto-applied pod labels:
   `platform.lwsa.tech/service`, `platform.lwsa.tech/cronjob`,
-  `platform.lwsa.tech/job`. Pair with `allowFrom` / `allowTo` on the
-  target / source side (never both — pick one direction).
+  `platform.lwsa.tech/job`. Both sides are required: `allowTo` on the
+  source AND `allowFrom` on the target.
 - **Exposing via LoadBalancer**: setting `expose.enabled: true` on a
   `service` or `additionalPort` injects `world` + `remote-node` ingress
   rules. Always pair with `sourceRanges` for non-public services.
