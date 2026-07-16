@@ -5,7 +5,8 @@ description: >-
   blueprint.yaml — adding services, dbServers, searches, messageBrokers,
   secrets, configmaps, cronjobs, jobs, volumes, users, or alerting — or
   asks what a specific blueprint field does. Walks every top-level section
-  against the JSON Schema (~/platform-static/schemas/blueprint.json) with
+  against the public JSON Schema
+  (https://raw.githubusercontent.com/lwsa-tech/platform-static/main/schemas/blueprint.json) with
   worked examples taken from the demo workloads (portal, kanban, nextcloud,
   broker, utilities).
 ---
@@ -263,9 +264,11 @@ depends on `debug`.
 
 ## Where to look next
 
-- Worked examples: `~/platform-demo-workloads/{dev,staging}/blueprints/`
-  — `portal` (WordPress+PXC+Dragonfly), `kanban` (Wekan+PSMDB+volume),
-  `nextcloud` (CNPG+Dragonfly), `broker` (RabbitMQ+KEDA), `utilities`
-  (Elasticsearch, cronjobs, jobs, sealed secrets, cnpg tuning).
+- Worked examples: the public
+  <https://github.com/lwsa-tech/platform-demo-workloads> repo
+  (`{dev,staging}/blueprints/`) — `portal` (WordPress+PXC+Dragonfly),
+  `kanban` (Wekan+PSMDB+volume), `nextcloud` (CNPG+Dragonfly), `broker`
+  (RabbitMQ+KEDA), `utilities` (Elasticsearch, cronjobs, jobs, sealed
+  secrets, cnpg tuning).
 - Defaults, plans, injected env vars: `convention-cheatsheet`.
 - Raw resources the blueprint can't express: `helm-chart-author`.

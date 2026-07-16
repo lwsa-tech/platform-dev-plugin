@@ -12,10 +12,12 @@ description: >-
 
 # Platform Conventions Cheat Sheet
 
-Source of truth: `~/platform-charts/charts/render/templates/`. The numbers and
-field names below are extracted directly from the render chart and the
-blueprint JSON Schema (`~/platform-static/schemas/blueprint.json`). When in
-doubt, read the template — this skill is regenerated from those files.
+Source of truth: the render chart templates (`charts/render/templates/` in
+the platform-internal `platform-charts` repo, not accessible to
+developers). The numbers and field names below are extracted directly from
+the render chart and from the public blueprint JSON Schema
+(<https://raw.githubusercontent.com/lwsa-tech/platform-static/main/schemas/blueprint.json>).
+This skill is regenerated from those files — treat it as the reference.
 
 ## 1. Blueprint structure
 
@@ -40,7 +42,7 @@ their name from the **repo name**, not from the blueprint. Top-level keys:
 
 ## 2. Plans (CPU / memory tiers)
 
-Source: `~/platform-modules/common/variables.tf` `local.plans`. The
+Source: `local.plans` in the platform-internal `platform-modules` repo. The
 blueprint schema exposes `pico` through `4xlarge` (a smaller `femto` tier
 exists platform-side but is not selectable in blueprints).
 
@@ -61,7 +63,8 @@ Rule of thumb: pick the smallest plan that fits steady-state. Memory limit
 
 ## 3. Auto-injected env vars per dbServer type
 
-Source: `~/platform-charts/charts/render/templates/_podtemplatespec.yaml`.
+Source: `_podtemplatespec.yaml` in the render chart (platform-internal
+`platform-charts` repo).
 
 When a service / cronjob / job declares `envVarsFrom.dbServers[]`, the render
 chart injects the following env vars into its container:
@@ -155,7 +158,8 @@ See the `custom-domain` skill for the exact CNAME template.
 
 ## 8. AppProject scoping and trust
 
-Source: `~/platform-charts/charts/platform-project/templates/`.
+Source: the `platform-project` chart (platform-internal `platform-charts`
+repo).
 
 - **Default**: AppProject is namespace-scoped
   (`clusterResourceWhitelist: []`). PSS label is `baseline`.
@@ -190,8 +194,8 @@ A blueprint-only change cannot create the channel.
   `ghcr.io/<org>`, AzDO ACR per-project). The landing zone surfaces the
   per-env registry URL on the Pointers page.
 - **Same SCM token grants registry push.** A token with the elevated repo
-  scopes (see `scm.tf:13-29`) implicitly authenticates pushes to the
-  matching registry scope. No separate registry credential is needed.
+  scopes implicitly authenticates pushes to the matching registry scope.
+  No separate registry credential is needed.
 - The `images-and-registry` skill walks the build → push → blueprint-bump
   loop.
 

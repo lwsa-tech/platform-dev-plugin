@@ -116,6 +116,7 @@ Push, then check the `<repo>-chart` app in ArgoCD (or
 
 - `author-blueprint` — check whether the blueprint already covers you.
 - `request-trust` — cluster-scoped resources / privileged pods.
-- Reference monorepo charts: `~/platform-demo-workloads/<env>/charts/`
+- Reference monorepo charts: `<env>/charts/` in the public
+  <https://github.com/lwsa-tech/platform-demo-workloads> repo
   (same idea, monorepo layout — and note their `_*.yaml` files are
   deliberately inert examples).

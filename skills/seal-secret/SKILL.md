@@ -100,8 +100,8 @@ cert:
 ```bash
 # 1. Get the cert. Two sources:
 #    (a) Landing zone Pointers page → Sealed Secrets cert (copy / download)
-#    (b) Operator-only:
-#        cd ~/platform-infra/<org>
+#    (b) Operator-only (requires the platform-internal platform-infra repo):
+#        cd <platform-infra checkout>/<org>
 #        terragrunt output -json config | jq -r '.envs.<env>.sealed_secrets.cert_pem' > /tmp/seal-cert.pem
 
 # 2. Seal a single value
@@ -174,5 +174,5 @@ the new value on its next pod restart.
 
 - `convention-cheatsheet` — sealed secrets section.
 - `troubleshoot` skill — sealed-secret namespace mismatch.
-- `~/platform-modules/.claude/skills/reseal/` (operator-only) — bulk
-  re-seal patterns when rotating cluster keys.
+- The `reseal` skill in the platform-internal `platform-modules` repo
+  (operator-only) — bulk re-seal patterns when rotating cluster keys.

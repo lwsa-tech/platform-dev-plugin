@@ -143,9 +143,11 @@ Useful references:
 
 - Live JSON schema:
   `https://raw.githubusercontent.com/lwsa-tech/platform-static/main/schemas/blueprint.json`
-- Worked examples: `~/platform-demo-workloads/dev/blueprints/`
-- Render-chart templates (what the blueprint expands to):
-  `~/platform-charts/charts/render/templates/`
+- Worked examples: `dev/blueprints/` in the public
+  `https://github.com/lwsa-tech/platform-demo-workloads` repo
+- What the blueprint expands to: the render chart lives in the
+  platform-internal `platform-charts` repo (not accessible to
+  developers) — the `convention-cheatsheet` skill mirrors its behavior
 
 ## After the repo exists (any provider)
 
