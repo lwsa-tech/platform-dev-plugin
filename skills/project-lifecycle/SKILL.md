@@ -15,8 +15,8 @@ description: >-
   skill. Seeds README, `.gitignore`, `<env>/blueprint.yaml`,
   `<env>/helm/`.
 - **Update** — edit the blueprint (or `<env>/helm/`), push. ArgoCD syncs
-  additions and changes automatically; **removals need a prune**:
-  `argocd app sync argocd/<repo>-blueprint --prune --grpc-web`.
+  additions and changes automatically; **removals need the verified prune
+  sequence** below.
 - **Delete** — three ordered steps, below.
 - **No rename, no transfer** — see the end.
 
@@ -83,6 +83,24 @@ intervene by hand.
 cluster (each has its own ArgoCD: `argocd login` against each host, then
 the deletes).
 
+## Verified prune for an update
+
+Run this from the project repo after committing and pushing a removal:
+
+```bash
+EXPECTED_REVISION="$(git rev-parse HEAD)"
+argocd app get argocd/<repo>-blueprint --hard-refresh --grpc-web -o json \
+  | jq -e --arg revision "$EXPECTED_REVISION" \
+      '.status.sync.revisions | index($revision) != null' >/dev/null
+argocd app sync argocd/<repo>-blueprint --prune --grpc-web
+kubectl get <kind> <removed-name> -n <namespace>  # expect: NotFound
+```
+
+Use `<repo>-chart` for removals from `<env>/helm/`. The revision check must
+succeed before the prune, and the removed resource must be confirmed absent;
+the sync exit code or `Synced/Healthy` alone is not proof. Repeat on every
+cluster consuming the shared repo.
+
 ## No rename, no transfer
 
 The project name **is** the repo name, the Namespace, and the
@@ -97,11 +115,11 @@ SCM-token / AppProject / registry mapping. The supported path:
 
 ## Parking (the closest thing to "archive")
 
-Empty the blueprint (remove `services`, `dbServers`, etc.), push, then
-`argocd app sync argocd/<repo>-blueprint --prune --grpc-web`. Workloads
-and their costs go away; the Namespace, AppProject and repo remain, and
-restoring is just a `git revert`. Note volumes/PVCs declared in the
-blueprint are pruned with it — data parked this way is data deleted.
+Empty the blueprint (remove `services`, `dbServers`, etc.), push, then run the
+verified-prune sequence above and confirm every workload and PVC is absent.
+The Namespace, AppProject and repo remain, and restoring is just a `git revert`.
+Note volumes/PVCs declared in the blueprint are pruned with it — data parked
+this way is data deleted.
 
 ## See also
 

@@ -208,7 +208,7 @@ A blueprint-only change cannot create the channel.
 - **Create** = New Project on the landing zone (or `create-project` skill).
   Seeds README, `.gitignore`, `<env>/blueprint.yaml`, `<env>/helm/`.
 - **Update** = edit `blueprint.yaml`, push, ArgoCD syncs (removals need
-  an explicit sync with `--prune`).
+  a verified explicit sync with `--prune`; use the sequence below).
 - **Delete** = explicit three-step teardown: delete the SCM repo (stops
   rediscovery — by itself it removes **nothing** from the cluster), then
   `argocd app delete` the workload apps (`-blueprint`, `-chart`) with
@@ -218,6 +218,35 @@ A blueprint-only change cannot create the channel.
 - **No rename, no transfer.** Renaming would break ArgoCD's
   ApplicationSet generator and the namespace; transferring across orgs
   would break the SCM-token / AppProject mapping.
+
+### Verified prune after a removal
+
+Run this from the project repo after committing and pushing the removal:
+
+```bash
+EXPECTED_REVISION="$(git rev-parse HEAD)"
+argocd app get argocd/<repo>-blueprint --hard-refresh --grpc-web -o json \
+  | jq -e --arg revision "$EXPECTED_REVISION" \
+      '.status.sync.revisions | index($revision) != null' >/dev/null
+argocd app sync argocd/<repo>-blueprint --prune --grpc-web
+```
+
+The `jq` check must succeed before the prune. Blueprint Applications are
+multi-source, so use the revisions array; a bare `--revision` is ambiguous.
+Afterward, verify the removed resource itself is `NotFound` and that no
+resource still requires pruning:
+
+```bash
+argocd app get argocd/<repo>-blueprint --grpc-web -o json \
+  | jq -e '[.status.resources[]? | select(.requiresPruning == true)] | length == 0'
+kubectl get <kind> <removed-name> -n <namespace>
+# expect: Error from server (NotFound)
+```
+
+For a project Helm Application, use `<repo>-chart`; the same revisions-array
+check works. Repeat the complete sequence against each affected cluster. A
+zero exit code or `Synced/Healthy` alone is not proof that a resource was
+pruned.
 
 ## 12. Where to look next
 

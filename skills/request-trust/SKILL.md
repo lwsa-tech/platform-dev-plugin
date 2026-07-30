@@ -82,8 +82,20 @@ wrong order strands resources ArgoCD can no longer touch. The safe
 sequence:
 
 1. Remove the cluster-scoped manifests from the repo's `<env>/helm/`.
-2. `argocd app sync argocd/<repo>-chart --prune --grpc-web` — **while
-   the project is still trusted**, so the prune is permitted.
+2. From the project repo, hard-refresh and confirm the pushed cleanup revision,
+   then prune **while the project is still trusted**:
+
+   ```bash
+   EXPECTED_REVISION="$(git rev-parse HEAD)"
+   argocd app get argocd/<repo>-chart --hard-refresh --grpc-web -o json \
+     | jq -e --arg revision "$EXPECTED_REVISION" \
+         '.status.sync.revisions | index($revision) != null' >/dev/null
+   argocd app sync argocd/<repo>-chart --prune --grpc-web
+   kubectl get <kind> <removed-name>  # expect: NotFound
+   ```
+
+   Do not revoke trust until the resource itself is confirmed absent; the sync
+   exit code and `Synced/Healthy` are insufficient.
 3. Only then the operator removes the project from `trusted_projects`.
 
 ## A realistic example

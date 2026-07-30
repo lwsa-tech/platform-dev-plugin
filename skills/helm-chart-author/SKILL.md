@@ -5,7 +5,7 @@ description: >-
   into their project alongside the blueprint — CRD instances, Jobs with
   templated args, ConfigMaps with binary data, ServiceMonitors, custom
   Roles, or anything the blueprint schema can't express. The platform
-  supports a `<env>/helm/` Helm chart seeded into every project repo for
+  supports an environment-specific `helm/` chart seeded into every project repo for
   exactly this.
 ---
 
@@ -37,8 +37,20 @@ your raw chart does not.
   Helm chart: `Chart.yaml` + `values.yaml` + `templates/`.
 - Sync is automated with `prune: false` / `selfHeal: false`: pushes
   apply new/changed resources, but **removals are not pruned
-  automatically** — run `argocd app sync <repo>-chart --prune --grpc-web`
-  after deleting a template.
+  automatically**. After deleting a template, commit and push, then run from
+  the project repo:
+
+  ```bash
+  EXPECTED_REVISION="$(git rev-parse HEAD)"
+  argocd app get argocd/<repo>-chart --hard-refresh --grpc-web -o json \
+    | jq -e --arg revision "$EXPECTED_REVISION" \
+        '.status.sync.revisions | index($revision) != null' >/dev/null
+  argocd app sync argocd/<repo>-chart --prune --grpc-web
+  ```
+
+  The revision check must succeed first. Then verify the deleted resource is
+  actually `NotFound`; a successful sync or `Synced/Healthy` alone is not
+  proof of prune.
 - Inside templates, `.Release.Name` is `<repo>-chart` and
   `.Release.Namespace` is your project namespace.
 

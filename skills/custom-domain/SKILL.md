@@ -7,7 +7,7 @@ description: >-
   service ingress. The platform handles cert provisioning automatically;
   the only manual step is the DNS CNAME, which must point at the
   service's failover-aware global hostname
-  (`<namespace>-<service>.global.<env>.<org>.ingress.sh`).
+  (`{namespace}-{service}.global.{env}.{org}.ingress.sh`).
 ---
 
 # Custom Domain
@@ -96,9 +96,22 @@ CNAME isn't resolving yet or points at a cluster-local name.
 ## Removing a domain
 
 Delete the entry from `hosts`, push, then prune the Ingress change:
-the platform syncs without prune by default, so run
-`argocd app sync argocd/<repo>-blueprint --prune --grpc-web` if the old
-host lingers. Keep the DNS record until the app stops serving it.
+the platform syncs without prune by default. From the project repo, confirm
+ArgoCD has compared against the pushed removal before pruning:
+
+```bash
+EXPECTED_REVISION="$(git rev-parse HEAD)"
+argocd app get argocd/<repo>-blueprint --hard-refresh --grpc-web -o json \
+  | jq -e --arg revision "$EXPECTED_REVISION" \
+      '.status.sync.revisions | index($revision) != null' >/dev/null
+argocd app sync argocd/<repo>-blueprint --prune --grpc-web
+```
+
+Then verify the old hostname is absent from the HTTPRoute and, when all custom
+hosts were removed, that the service Certificate is `NotFound`. Do not accept
+the sync exit code or `Synced/Healthy` alone as proof of deletion. Keep the DNS
+record until the app stops serving the hostname. Repeat on every cluster that
+consumes the shared blueprint.
 
 ## See also
 

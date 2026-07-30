@@ -29,8 +29,19 @@ zone's Pointers page) has the namespace's metrics and logs.
 
 **App stuck OutOfSync after a push.** Hard-refresh (command above). If
 it stays OutOfSync because you *removed* something from the blueprint:
-the platform syncs with `prune: false`, so deletions linger until
-`argocd app sync argocd/<repo>-blueprint --prune --grpc-web`.
+the platform syncs with `prune: false`. From the project repo, confirm the
+cleanup commit before pruning:
+
+```bash
+EXPECTED_REVISION="$(git rev-parse HEAD)"
+argocd app get argocd/<repo>-blueprint --hard-refresh --grpc-web -o json \
+  | jq -e --arg revision "$EXPECTED_REVISION" \
+      '.status.sync.revisions | index($revision) != null' >/dev/null
+argocd app sync argocd/<repo>-blueprint --prune --grpc-web
+```
+
+Then query the removed Kubernetes resource directly and require `NotFound`.
+`successfully synced` or `Synced/Healthy` alone does not prove it was pruned.
 
 **"resource ... is not permitted in project ..." on sync.** Your
 `<env>/helm/` chart is templating a cluster-scoped resource (CRD,
