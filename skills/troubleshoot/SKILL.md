@@ -5,7 +5,8 @@ description: >-
   platform — ArgoCD app stuck OutOfSync or Degraded, sealed secret won't
   decrypt, pods Pending or CrashLooping, image pull errors, ingress
   returning 404 / cert-manager not minting a cert, custom domain not
-  resolving, restore failing, alerts not reaching Slack, cross-namespace
+  resolving, restore failing, a database refused because its name was used
+  before (`<db>-reuse-check`), alerts not reaching Slack, cross-namespace
   traffic blocked, RWO volume blocking a multi-replica rollout, pod
   rejected by Pod Security, or a namespace stuck Terminating. Maps each
   symptom to the underlying cause and the fix.
@@ -134,6 +135,29 @@ can pass. Diagnose: `kubectl describe certificate <service>-tls -n
 `custom-domain`. Wildcards are unsupported by design.
 
 ## Databases
+
+**Sync failed on `Job/<db>-reuse-check`.** The name of a `cnpg` or
+`ferretdb` dbServer was used before in this project, and the earlier
+database's backups are still in the bucket. A new database under that name
+would inherit the old backup history and end up with no valid backup, so
+the platform refuses to create it. Nothing of the database was created and
+the rest of that sync was not applied. The hook's log has the instructions:
+
+```bash
+kubectl logs -n <namespace> job/<db>-reuse-check
+```
+
+Fix it in the blueprint and push: give the database a name never used in
+this project; the rest of its definition can stay as it is. Only if you
+actually want the old database's data back, use a new name *and* point
+`restoreFrom.name` at the old one. ArgoCD retries the sync on its own for
+about 6 minutes before showing it as failed; either way it takes a new
+commit to get past it.
+
+If the log says the path could not be listed, that is a platform-side
+failure (credentials or object storage), not your blueprint: sync again and
+escalate if it persists. The same applies if the log says the database does
+not exist while `kubectl get cluster -n <namespace>` shows it.
 
 **`restoreFrom` restore failed.** The source dbServer must exist *now*,
 be the same type, and have backups. Check the operator's CR and events:

@@ -154,7 +154,14 @@ Required: `name`, `type`, `plan`. Types and their rules:
   Always restrict `sourceRanges`.
 - `restoreFrom {name}` — clone from a coexisting db-server of the same
   type that has backups. The source must exist at render time; failures
-  surface only when the restore Job runs.
+  surface only when the restore Job runs. For `cnpg` / `ferretdb` the
+  source may also be a deleted database whose backups are still in the
+  bucket; the new database needs a different name.
+- **`cnpg` / `ferretdb` names are single-use.** A deleted database's
+  backups stay in the bucket, so a new database under the same name is
+  refused at sync (`Job/<name>-reuse-check` fails and nothing is created).
+  Give every new database a name this project has never used. Existing
+  databases are not affected by later syncs or edits.
 - Dragonfly-only: `memcached {enabled}` (adds `MEMCACHED_HOST`, port
   11211), `snapshot {enabled, size}` (5-minute snapshots to a PVC),
   `passwordAuth {enabled}` (auto-generates `REDIS_PASSWORD`).

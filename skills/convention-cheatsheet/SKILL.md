@@ -159,6 +159,14 @@ See the `custom-domain` skill for the exact CNAME template.
 - **Restore** = `dbServer.restoreFrom.name`, which clones from a coexisting
   db-server of the same type. Failures only surface when the restore Job
   runs — test in a non-prod env first.
+- **A `cnpg` / `ferretdb` name is never reused.** Each database archives to
+  `<namespace>/<release>/cnpg/<name>` in the cluster's backup bucket, and
+  that path outlives the database. On every sync a hook
+  (`Job/<name>-reuse-check`) lets an existing database through without
+  looking at the bucket; for a database that does not exist yet it requires
+  the path to be empty, and otherwise fails the sync before anything is
+  created. The fix is a new name (plus `restoreFrom.name: <old name>` to
+  bring the old data back).
 
 ## 8. AppProject scoping and trust
 
