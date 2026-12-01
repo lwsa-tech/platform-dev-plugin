@@ -42,7 +42,7 @@ a 403, your account isn't in the configured BU domains and you need an
 operator to update the allowlist.
 
 ### kubectl (terminal)
-The landing zone's Pointers page shows you a kubeconfig per cluster
+The landing zone's "Sua organização" chapter shows a kubeconfig per cluster
 (public-key material only — safe to copy). Save it to
 `~/.kube/configs/<cluster>` and add to your `KUBECONFIG`:
 
@@ -57,16 +57,22 @@ the OIDC flow. After login, `Username` should be `oidc:<your.email>`.
 
 ## 3. Find your project's pointers
 
-Landing zone → Home (Pointers). The page is org → env → cluster:
+Landing zone → "Sua organização". Pick the org; the page is env → cluster.
 
-- **ArgoCD URL** for the env. Sync your app, view its tree.
-- **Grafana URL** for the env. Drill into your namespace's metrics + logs.
+Per env:
+
+- **SCM (GitOps)** — the provider and org where your project repo lives.
+- **Slack channel** for alerts, and the env's hosted zone.
+- **Admins / Monitors** — the platform-level users of that env.
 - **Sealed Secrets cert** — copy / download for offline `kubeseal`, or use
-  the Seal-a-Secret tab in the SPA which seals server-side.
-- **`git clone` prefix** — `git@<host>:<org>/<your-repo>.git`.
-- **Slack channel** for alerts.
-- **`users.view` / `users.debug`** members for that env's existing
-  projects (yours appears once you push your first blueprint).
+  the "Selar segredos" chapter, which seals server-side.
+
+Per cluster:
+
+- **Condition** — active, standby or recovery.
+- **ArgoCD link.** Sync your app, view its tree.
+- **Grafana link.** Drill into your namespace's metrics + logs.
+- **Kubeconfig** — copy / download.
 
 ## 4. Create your first project
 

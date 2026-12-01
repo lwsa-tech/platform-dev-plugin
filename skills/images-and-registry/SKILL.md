@@ -18,10 +18,11 @@ cluster pulls.
 
 Each org has a registry tied to its SCM provider — GitLab orgs use the
 integrated registry (e.g. `registry.gitlab.platform.lwsa.tech`), GitHub
-orgs use `ghcr.io/<org>`, AzDO orgs use an ACR. The landing zone's
-Pointers page surfaces the per-env registry URL when the org has one
-configured; if it's absent there, ask an operator which registry your
-org uses.
+orgs use `ghcr.io/<org>`, AzDO orgs use an ACR. The landing zone SPA
+does not display a registry URL. The MCP tool `get_cluster_info` may
+include an `env.registry` field: that is the SCM provider's integrated
+registry, which can differ from the one the cluster pulls from. If you
+don't know which registry your org uses, ask an operator.
 
 Public images (Docker Hub, ghcr.io, quay.io, registry.k8s.io, etc.) work
 directly — the clusters mirror the common public registries. Both styles

@@ -23,8 +23,9 @@ kubectl describe pod <pod> -n <namespace>                          # events tell
 kubectl logs <pod> -n <namespace> [--previous]
 ```
 
-`users.view` suffices for all of the above. Grafana (link on the landing
-zone's Pointers page) has the namespace's metrics and logs.
+`users.view` suffices for all of the above. Grafana (link on each cluster
+card in the landing zone's "Sua organização" chapter) has the namespace's
+metrics and logs.
 
 ## ArgoCD
 

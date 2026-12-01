@@ -102,8 +102,8 @@ The only secret-storage mechanism in scope. `secrets:` items become K8s
 - **One key pair per cluster.** A value sealed for cluster A cannot be
   decrypted in cluster B.
 - **Cert source.** The landing zone exposes the per-env cert via
-  `POST /api/orgs/{org}/envs/{env}/seal` (server-side seal) and via the
-  Pointers page (cert PEM, copyable). The cert lives in
+  `POST /api/orgs/{org}/envs/{env}/seal` (server-side seal) and in the
+  "Sua organização" chapter (cert PEM, copy or download). The cert lives in
   `terragrunt output -json config | jq '.envs.<env>.sealed_secrets.cert_pem'`
   in the org's terragrunt project.
 - **Scope.** Default is `strict` (bound to namespace + name). Use
@@ -203,8 +203,11 @@ A blueprint-only change cannot create the channel.
 
 - The platform's preferred registry is whatever the org's SCM provider's
   integrated registry is (GitLab `<group>.platform.lwsa.tech:5050`, GitHub
-  `ghcr.io/<org>`, AzDO ACR per-project). The landing zone surfaces the
-  per-env registry URL on the Pointers page.
+  `ghcr.io/<org>`, AzDO ACR per-project). The landing zone SPA does
+  not display a registry URL. `get_cluster_info` may include an
+  `env.registry` field: that is the SCM provider's integrated registry,
+  which can differ from the one the cluster pulls from. Ask an operator
+  when in doubt.
 - **Same SCM token grants registry push.** A token with the elevated repo
   scopes implicitly authenticates pushes to the matching registry scope.
   No separate registry credential is needed.

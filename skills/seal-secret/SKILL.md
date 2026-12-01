@@ -36,9 +36,11 @@ namespace, name, key list, and scope.
 
 ### Browser
 
-Landing zone → Seal a Secret tab. Fill org / env / namespace / Secret name
-/ scope, paste key=value rows, click Seal. The result panel shows the
-sealed values plus a paste-ready blueprint snippet:
+Landing zone → "Selar segredos" chapter. Fill Org / Ambiente / Projeto
+(the namespace) / Nome do Secret, add KEY and value rows under Dados, and
+click Selar. The form always seals with `strict` scope; use the endpoint
+or `kubeseal` for another scope. The result panel shows the sealed values
+plus a paste-ready blueprint snippet:
 
 ```yaml
 secrets:
@@ -99,7 +101,8 @@ cert:
 
 ```bash
 # 1. Get the cert. Two sources:
-#    (a) Landing zone Pointers page → Sealed Secrets cert (copy / download)
+#    (a) Landing zone "Sua organização" chapter → "Cert sealed-secrets do
+#        ambiente" (copy / download)
 #    (b) Operator-only (requires the platform-internal platform-infra repo):
 #        cd <platform-infra checkout>/<org>
 #        terragrunt output -json config | jq -r '.envs.<env>.sealed_secrets.cert_pem' > /tmp/seal-cert.pem

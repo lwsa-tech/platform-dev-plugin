@@ -22,8 +22,8 @@ repo within ~3 minutes of the first push.
 ## Required inputs (any provider)
 
 - **Organization slug** — `develop`, `demo`, `platform-lwsa`, etc. The
-  Pointers page on the landing zone lists every org you can target and
-  which SCM provider it uses.
+  landing zone's "Sua organização" chapter lists every org you can target
+  and which SCM provider it uses.
 - **Project name** — must satisfy Kubernetes namespace rules: lowercase
   alphanumerics + hyphens, 3..63 chars, starts with a letter, doesn't end
   with a hyphen. The name becomes the Namespace, the AppProject, *and* the
@@ -43,7 +43,8 @@ The landing zone splits behaviour by provider on purpose:
 
 ## GitLab path: server-side via the landing zone
 
-Use the SPA's "New Project" tab, or call the endpoint directly:
+Use the landing zone's "Criar um projeto" chapter, or call the endpoint
+directly:
 
 ```
 POST https://landing-zone.platform.lwsa.tech/api/orgs/{org}/projects
@@ -89,8 +90,8 @@ a payload pointing back at this skill — no auto-create.
 
 ## GitHub path: create the repo yourself
 
-The SPA's "New Project" tab gives you copy-pasteable commands tailored to
-the org. Equivalent CLI:
+The landing zone's "Criar um projeto" chapter gives you copy-pasteable
+commands tailored to the org. Equivalent CLI:
 
 ```
 gh repo create <org>/<name> --private --add-readme
