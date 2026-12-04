@@ -88,6 +88,24 @@ wants privileged / hostPath / hostNetwork. Untrusted namespaces enforce
 mounts a volume: RWO forces the Recreate strategy (old pod must release
 the volume before the new one starts).
 
+**New pod Running but `0/1` Ready; the rollout does not finish.** The
+health check is failing, and the previous version keeps serving on
+purpose. `kubectl describe pod` shows `Readiness probe failed` with the
+reason. Usual causes: the container does not listen on `port` (default
+10000 — set `port:` to what the image listens on; a service with
+`ingress` or `expose` is checked on it by default); `healthCheck.path`
+answers 4xx/5xx or needs authentication; the app binds to `127.0.0.1`
+instead of `0.0.0.0`. A service that is published but really must not be
+checked can set `healthCheck: {enabled: false}`.
+
+**Container restarts in a loop with `Liveness probe failed` or `Startup
+probe failed`.** Only happens with `healthCheck.restart: true`. Startup:
+the app needs longer than `startupSeconds` (default 180) to answer the
+first time — raise it. Liveness: `healthCheck.path` stopped answering
+for about a minute; if that path depends on a database or another
+service, an outage there restarts every replica — point it at a path
+that only says the process is alive.
+
 ## Secrets
 
 **"no key could decrypt secret."** Scope mismatch 90% of the time — the
@@ -121,12 +139,40 @@ take `pattern` OR `host`, not both.
 **LoadBalancer (`expose`) unreachable.** Check `sourceRanges` — your
 client IP must be inside one of the CIDRs.
 
+**Blueprint refused: "... not linked to a data centre".** The blueprint
+uses `datacenter.egress` or `ingress.from: [datacenter]` in an
+environment that has no private link to the organisation's data centre.
+Ask the platform team whether this environment can be linked; until it
+is, remove those keys.
+
+**Can't reach a database or service in the data centre.** In order:
+`datacenter.egress: true` is at the top level of the blueprint (not
+inside a service); the service does not restrict its own egress, or its
+`egress.toCIDRs` lists the destination; the destination is inside the
+ranges the link covers (ask the platform team); and the far side accepts
+you — it sees the address of the data centre's tunnel machines, not your
+pod's, so its firewall or database grants must allow those. Only
+services, cronjobs and jobs have this path; a `dbServers` pod does not.
+
 ## Ingress and domains
 
 **Auto hostname 404s.** Is `ingress.enabled: true` on the service? Is
-the pod Ready (nginx only routes to ready endpoints)? Hostname formula
+the pod Ready (the gateway only routes to ready endpoints)? Hostname formula
 is `<namespace>-<service>.global.<env>.<org>.ingress.sh` — hyphen
 between namespace and service, not a dot.
+
+**A path rule (`ingress.paths`) returns 404.** The request reaches the
+target service with the path unchanged: `/api/users` arrives as
+`/api/users`, not `/users`. The target has to serve under that prefix.
+A blueprint whose `paths[].service` names a service that does not exist
+in the same blueprint is refused at render, with the name in the message.
+
+**Internal hostname (`...internal.<env>.<org>.ingress.sh`) does not
+answer.** These names resolve to a private address and only work from
+inside the data centre; from a laptop or from the internet they time
+out, which is expected. From inside: is `datacenter` in the service's
+`ingress.from`? Is the pod Ready? If `sourceRanges` is set, it applies
+here too and must include the caller's address in the data centre.
 
 **Custom domain: no cert / 404 / TLS errors.** Almost always the CNAME —
 it must point at the **global** hostname (never a `<cluster>.local.`

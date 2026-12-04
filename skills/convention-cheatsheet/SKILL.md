@@ -39,6 +39,7 @@ their name from the **repo name**, not from the blueprint. Top-level keys:
 | `cronjobs` | CronJob + per-job CiliumNetworkPolicy |
 | `jobs` | Run-once Job (optionally an ArgoCD hook) |
 | `alerting.slack.channel` | AlertmanagerConfig routing the namespace's alerts to Slack |
+| `datacenter.egress` | Namespace label that lets the project's pods call the org's data centre (§6) |
 
 ## 2. Plans (CPU / memory tiers)
 
@@ -117,7 +118,8 @@ See the `seal-secret` skill for the workflow.
 ## 5. Network policies (Cilium)
 
 - **Ingress default**: allow from the same namespace (plus platform
-  entities: Prometheus scraping, ingress-nginx for exposed services).
+  entities: Prometheus scraping, the platform gateway for services with
+  `ingress`).
   Cross-namespace traffic is blocked unless declared.
 - **Egress default**: allow-all to outside the cluster, plus the
   always-on DNS, S3/MinIO and same-namespace traffic. Declaring
@@ -144,8 +146,47 @@ See the `seal-secret` skill for the workflow.
   automatically (HTTP-01) once the CNAME chain resolves.
 - **Standby / recovery clusters emit no certs**, by design. Custom-domain
   validation happens only against the active cluster.
+- **Path rules** (`services[].ingress.paths[] {path, service}`): a path
+  prefix of the service's hostnames goes to another service of the same
+  blueprint, on that service's `port`, without rewriting. The longest
+  matching prefix wins; everything else stays with the service that owns
+  the ingress. The rules live in the same route, so they cover every
+  hostname of the service (custom ones included) and its `sourceRanges`.
 
 See the `custom-domain` skill for the exact CNAME template.
+
+### Health checks
+
+- A service with `ingress.enabled` or `expose.enabled` gets a readiness
+  check by default: a TCP connection to `port`. Other services get none
+  unless they declare `healthCheck`.
+- `healthCheck.path` makes it an HTTP GET (2xx/3xx pass, sent with
+  `X-Forwarded-Proto: https`).
+- Readiness never restarts anything. `healthCheck.restart: true` adds the
+  two checks that do: a container failing for about a minute is
+  restarted, and so is one that does not pass within `startupSeconds`
+  (default 180).
+- `healthCheck.enabled: false` removes every check.
+- Jobs and cronjobs have no health check.
+
+### Data centre (linked environments only)
+
+- `datacenter.egress: true` labels the Namespace
+  `platform.lwsa.tech/datacenter-egress=true`. The platform routes what
+  the pods of labelled namespaces send to the data centre's ranges
+  through a private tunnel, and denies those ranges to every other
+  namespace. The project's own network policies do not change.
+- `services[].ingress.from` lists where a service is published:
+  `internet` (default), `datacenter`, or both. `datacenter` adds a second
+  route, `<service>-internal`, on an internal gateway that only the data
+  centre reaches, over HTTP and HTTPS.
+- Internal hostnames:
+  `<namespace>-<service>.internal.<env>.<org>.ingress.sh` (active
+  cluster) and
+  `<namespace>-<service>.<cluster>.internal.<env>.<org>.ingress.sh`.
+- Custom domains (`ingress.hosts`) exist on the internet side only.
+- In an environment without the link, a blueprint that uses either key
+  fails to render.
 
 ## 7. Volumes and backups
 
