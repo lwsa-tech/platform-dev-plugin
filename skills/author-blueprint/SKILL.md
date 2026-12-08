@@ -84,6 +84,8 @@ Required: `name`, `image`, `plan`. Everything else opts in:
     no ingress of its own. See the example below.
   - `from` — where the service is published: `[internet]` (default),
     `[datacenter]`, or both. See "Data centre" below.
+  - `internalHosts` — custom names for the data-centre side, the
+    counterpart of `hosts`. See "Data centre" below.
 - `healthCheck {path, restart, startupSeconds, enabled}` — how the
   platform decides a pod can take traffic. See "Health checks" below.
 - `expose {enabled, sourceRanges[]}` — LoadBalancer for the primary port
@@ -227,6 +229,24 @@ active cluster) and
 and `sourceRanges` apply there too, and `sourceRanges` sees the caller's
 real address inside the data centre. `hosts` (custom domains) applies to
 the internet side only.
+
+A name of the organisation's own domain on the data-centre side goes in
+`internalHosts`:
+
+```yaml
+    ingress:
+      enabled: true
+      from: [datacenter]
+      internalHosts:
+        - app.corp.example.com
+```
+
+The owner of the domain creates two DNS records per name, once (the
+`custom-domain` skill has the template); the platform then obtains and
+renews the certificate. The name answers over HTTPS, with the same
+`paths` and `sourceRanges`; on port 80 it is redirected to HTTPS, while
+the generated names above keep answering plain HTTP too. Exact names
+only: a wildcard, or a name under `<env>.<org>.ingress.sh`, is refused.
 
 KEDA example (broker — consumer scales on queue length):
 

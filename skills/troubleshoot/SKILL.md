@@ -174,6 +174,32 @@ out, which is expected. From inside: is `datacenter` in the service's
 `ingress.from`? Is the pod Ready? If `sourceRanges` is set, it applies
 here too and must include the caller's address in the data centre.
 
+**Custom name on the internal entrance (`ingress.internalHosts`): no
+cert / wrong cert / 404.** Almost always the second DNS record. Each name
+needs `_acme-challenge.<name>` as a CNAME to
+`<name>.acme.<env>.<org>.ingress.sh`, in the organisation's own domain;
+without it the platform cannot prove it may hold the certificate. The
+cluster lists the exact records it expects:
+`kubectl get certificate <service>-internal-tls -n <namespace> -o
+jsonpath='{.metadata.annotations.platform\.lwsa\.tech/dns-records}'`.
+Compare with `dig +short CNAME _acme-challenge.<name>`; `kubectl
+describe challenge -n <namespace>` shows what is still pending. All the
+names of a service share one certificate, so one name without its record
+holds the new certificate of the others; they keep the old one
+meanwhile. Until the certificate exists the name answers with a
+certificate that does not cover it, and clients report a name mismatch.
+Create or fix the record and wait: the platform retries by itself. If
+the message is `rateLimited`, the same set of names was issued 5 times
+this week (each cluster of the environment asks for its own): wait, or
+stop changing the list back and forth. Plain `http://` on a custom name
+answers 301 to `https://`: that is by design.
+
+**Blueprint refused: "ingress.internalHosts ..."** The message names the
+fix. The three cases: the service is not published to the data centre
+(add `datacenter` to `ingress.from`); the name is a wildcard; the name
+is under the platform's own domain (`<env>.<org>.ingress.sh`), where the
+service already has its generated names.
+
 **Custom domain: no cert / 404 / TLS errors.** Almost always the CNAME —
 it must point at the **global** hostname (never a `<cluster>.local.`
 name) and must resolve publicly before cert-manager's HTTP-01 challenge
@@ -234,6 +260,12 @@ was deleted before the workload layer, and a finalizer (typically a
 Percona backup Job) wedged it. Prevention is the ordered teardown in
 `project-lifecycle`; the cure is an operator removing the finalizer by
 hand.
+
+Note, only for a project that used `ingress.internalHosts`: a
+`Challenge` left in `Terminating` holds the namespace the same way
+(`kubectl get challenges -n <namespace>`). It comes from a custom name
+removed before its `_acme-challenge` record ever existed; the cure is
+the same.
 
 ## Still stuck?
 

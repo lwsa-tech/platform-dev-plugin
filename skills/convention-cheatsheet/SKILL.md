@@ -184,9 +184,20 @@ See the `custom-domain` skill for the exact CNAME template.
   `<namespace>-<service>.internal.<env>.<org>.ingress.sh` (active
   cluster) and
   `<namespace>-<service>.<cluster>.internal.<env>.<org>.ingress.sh`.
-- Custom domains (`ingress.hosts`) exist on the internet side only.
-- In an environment without the link, a blueprint that uses either key
-  fails to render.
+- Custom names on the internal side go in
+  `services[].ingress.internalHosts` (`ingress.hosts` is the internet
+  side only). Each name needs two DNS records in the organisation's own
+  domain, created once:
+  - `<name>  CNAME  <namespace>-<service>.internal.<env>.<org>.ingress.sh`
+  - `_acme-challenge.<name>  CNAME  <name>.acme.<env>.<org>.ingress.sh`
+
+  The second lets the platform obtain and renew a Let's Encrypt
+  certificate by DNS validation; nothing has to be reachable from the
+  internet. The custom names answer over HTTPS only (port 80 redirects),
+  on every linked cluster, standby included. Exact names only: no
+  wildcard, and no name under the platform's own `<env>.<org>.ingress.sh`.
+- In an environment without the link, a blueprint that uses any of these
+  keys fails to render.
 
 ## 7. Volumes and backups
 
@@ -305,6 +316,6 @@ pruned.
 - Per-section deep dive: `author-blueprint` skill.
 - Sealing values: `seal-secret` skill.
 - Image push: `images-and-registry` skill.
-- Custom domain CNAMEs: `custom-domain` skill.
+- Custom domain CNAMEs, public and internal: `custom-domain` skill.
 - DB shell: `db-shell` skill.
 - Common failure modes: `troubleshoot` skill.
