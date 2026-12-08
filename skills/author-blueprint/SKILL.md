@@ -255,8 +255,10 @@ alerting:
 ```
 
 Routes the namespace's Prometheus alerts to Slack. Two out-of-band
-prerequisites: the channel must exist, and an operator must have the
-Alertmanager webhook installed in it (`convention-cheatsheet` §9).
+prerequisites, both the developer's: the channel must exist, and it must
+have invited the Platform's alert bot (type `/invite @K8s Alerts Bot` in
+the channel). A channel without the bot loses the alerts silently
+(`convention-cheatsheet` §9).
 
 ## users
 

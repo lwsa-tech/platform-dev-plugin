@@ -192,12 +192,18 @@ repo).
 
 `alerting.slack.channel` (with `alerting.enabled: true`) populates the
 per-namespace AlertmanagerConfig. Two prerequisites are out of band of
-the blueprint:
+the blueprint, and both are the developer's; no operator is involved:
 
-1. The channel must exist in the workspace.
-2. The Alertmanager webhook must be installed in the channel by an op.
+1. The channel must exist in the workspace. The developer creates it.
+2. The channel must have invited the Platform's alert bot,
+   `K8s Alerts Bot`: type `/invite @K8s Alerts Bot` in the channel. The
+   platform posts as that bot, with its token; there is no webhook to
+   install.
 
-A blueprint-only change cannot create the channel.
+A blueprint-only change can do neither. Until both hold, the project's
+alerts are lost silently: Slack answers `channel_not_found` to the
+platform (for a missing channel and for one the bot cannot see alike),
+and the developer sees no error anywhere.
 
 ## 10. Container images and the registry
 
