@@ -43,6 +43,7 @@ Top-level keys:
 | `secrets` | SealedSecret (see `seal-secret` skill) |
 | `alerting` | AlertmanagerConfig routing namespace alerts to Slack |
 | `users` | `view` / `debug` RoleBindings + ArgoCD AppProject roles |
+| `datacenter` | Lets the project's pods call the org's data centre (linked environments only) |
 
 Plans (CPU/mem tiers) shared by everything that runs a container:
 `pico, nano, micro, small, medium, large, xlarge, 2xlarge, 4xlarge` —
@@ -69,12 +70,24 @@ Required: `name`, `image`, `plan`. Everything else opts in:
     `ELASTICSEARCH_HOST/PORT/USER/PASSWORD/URL`.
   - `messageBrokers[] {name, type: rabbitmq, mappings}` →
     `RABBITMQ_HOST/PORT/USER/PASSWORD/URL`.
-- `ingress {enabled, hosts[], sourceRanges[]}` — HTTPS via ingress-nginx.
-  Auto-hostnames are always added:
+- `ingress {enabled, hosts[], sourceRanges[], paths[], from[]}` — HTTPS
+  via the platform gateway. Auto-hostnames are always added:
   `<namespace>-<service>.global.<env>.<org>.ingress.sh` (failover-aware)
   and `<namespace>-<service>.<cluster>.local.<env>.<org>.ingress.sh`.
   `hosts` adds custom domains (see `custom-domain` skill); `sourceRanges`
-  becomes an nginx IP allowlist.
+  is an allowlist of caller CIDRs.
+  - `paths[] {path, service}` — sends a path prefix of this service's
+    hostnames to **another service of the same blueprint**, on that
+    service's `port`. Everything no listed path matches keeps going to
+    this service. The path is passed on unchanged (no rewrite), `/api`
+    matches `/api` and `/api/users` but not `/apix`, and the target needs
+    no ingress of its own. See the example below.
+  - `from` — where the service is published: `[internet]` (default),
+    `[datacenter]`, or both. See "Data centre" below.
+  - `internalHosts` — custom names for the data-centre side, the
+    counterpart of `hosts`. See "Data centre" below.
+- `healthCheck {path, restart, startupSeconds, enabled}` — how the
+  platform decides a pod can take traffic. See "Health checks" below.
 - `expose {enabled, sourceRanges[]}` — LoadBalancer for the primary port
   (raw TCP, no TLS termination). Always set `sourceRanges` on anything
   non-public.
@@ -121,6 +134,119 @@ services:
         - name: cache
           type: dragonfly
 ```
+
+Path rules example (one hostname, a frontend and its API):
+
+```yaml
+services:
+  - name: web
+    image: registry.example.com/shop/web:1.4.0
+    plan: nano
+    ingress:
+      enabled: true
+      paths:
+        - path: /api
+          service: api        # declared below; its own port is used
+  - name: api
+    image: registry.example.com/shop/api:2.1.0
+    plan: micro
+    port: 3000
+```
+
+### Health checks
+
+A pod receives traffic, and in a rolling update replaces the previous
+version, only once its check passes. A new version that never passes
+leaves the previous one serving and the rollout stopped, which is the
+point: a broken deploy does not take the app down.
+
+| Service | Check when `healthCheck` is absent |
+|---|---|
+| `ingress.enabled` or `expose.enabled` | TCP connection to `port` |
+| Anything else (workers, consumers) | None |
+
+Declaring `healthCheck` turns the check on for any service and lets you
+say more:
+
+- `path: /up` — HTTP GET on `port` instead of the TCP connection; 2xx and
+  3xx pass. It is sent with `X-Forwarded-Proto: https`, so an app that
+  redirects plain HTTP to HTTPS answers it normally.
+- `restart: true` — also **restart** a container that stops passing for
+  about a minute, or that does not pass within `startupSeconds` of
+  starting (default 180, up to 3600). Off by default: without it a
+  failing pod only stops receiving traffic. With it, `path` decides
+  restarts, so point it at something that does not depend on a database
+  or another service; otherwise an outage there restarts every replica.
+- `enabled: false` — no check at all, including the default one.
+
+```yaml
+    healthCheck:
+      path: /up
+      restart: true
+      startupSeconds: 300   # slow boot (migrations, cache warm-up)
+```
+
+Only the check itself is configurable. Periods, timeouts and thresholds
+are fixed by the platform.
+
+### Data centre
+
+Only in environments the platform team has linked to the organisation's
+data centre. In any other environment a blueprint that uses these keys is
+refused, with a message saying so.
+
+Calling the data centre (databases and internal services on its private
+addresses) is one top-level key for the whole project:
+
+```yaml
+datacenter:
+  egress: true
+```
+
+A workload that restricts its own egress with `egress.toCIDRs` still has
+to list the data centre's ranges there. On the other side, the
+destination sees the address of the data centre's tunnel machines, not
+the pod's; firewall rules and database grants there use those addresses.
+
+Being called from the data centre is per service:
+
+```yaml
+    ingress:
+      enabled: true
+      from: [datacenter]            # or [internet, datacenter]
+```
+
+| `from` | On the internet | From the data centre |
+|---|---|---|
+| absent or `[internet]` | Yes | No |
+| `[datacenter]` | No | Yes |
+| `[internet, datacenter]` | Yes | Yes |
+
+From the data centre the service answers over HTTP and HTTPS on
+`<namespace>-<service>.internal.<env>.<org>.ingress.sh` (follows the
+active cluster) and
+`<namespace>-<service>.<cluster>.internal.<env>.<org>.ingress.sh`. `paths`
+and `sourceRanges` apply there too, and `sourceRanges` sees the caller's
+real address inside the data centre. `hosts` (custom domains) applies to
+the internet side only.
+
+A name of the organisation's own domain on the data-centre side goes in
+`internalHosts`:
+
+```yaml
+    ingress:
+      enabled: true
+      from: [datacenter]
+      internalHosts:
+        - app.corp.example.com
+```
+
+The owner of the domain creates two DNS records per name, once (the
+`custom-domain` skill has the template); the platform then obtains and
+renews the certificate. The name answers over HTTPS, with the same
+`paths` and `sourceRanges`; on port 80 it is redirected to HTTPS, while
+the generated names above keep answering plain HTTP too. Exact names
+only: a wildcard, or a name under `<env>.<org>.ingress.sh`, is refused.
 
 KEDA example (broker — consumer scales on queue length):
 
