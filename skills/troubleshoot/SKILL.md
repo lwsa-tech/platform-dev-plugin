@@ -172,10 +172,23 @@ capacity), plan too small for the engine (psmdb and rabbitmq require
 
 ## Alerts
 
-**Nothing arrives in Slack.** Three conditions, all required: blueprint
-has `alerting.enabled: true` with `alerting.slack.channel`; the channel
-exists; an operator installed the Alertmanager webhook/bot in the
-channel. The blueprint cannot create the channel or the webhook.
+**Nothing arrives in Slack.** Three conditions, all required, and all
+three are the developer's to meet; no operator is involved:
+
+1. The blueprint has `alerting.enabled: true` with
+   `alerting.slack.channel`.
+2. The channel exists in Slack. The blueprint cannot create it, and the
+   name a new project starts with (`#<project>-<env>-alerts`) is only a
+   suggestion nobody created.
+3. The channel has invited the Platform's alert bot, `K8s Alerts Bot`:
+   type `/invite @K8s Alerts Bot` in the channel. It is a bot posting
+   with its own token, not a webhook to install.
+
+When 2 or 3 is missing the alerts are lost silently: Slack answers
+`channel_not_found` to the platform, the same for a channel that does
+not exist and for one the bot cannot see, and the developer sees
+nothing anywhere. Fix the channel or invite the bot, and push nothing:
+an alert that is still firing is sent again about every five minutes.
 
 ## Access
 

@@ -132,10 +132,19 @@ users:
 alerting:
   enabled: true
   slack:
+    # A suggested name: nobody has created this channel. It has to exist in
+    # Slack and has to have invited the Platform's alert bot (type
+    # `/invite @K8s Alerts Bot` in the channel). Until then this project's
+    # alerts are lost without any error. Or put here a channel that already
+    # has the bot.
     channel: "#<project-name>-<env>-alerts"
 
 # add services / dbServers below — see the author-blueprint skill
 ```
+
+The alert channel is the developer's to set up: create it in Slack and type
+`/invite @K8s Alerts Bot` in it, or name a channel that already has the bot;
+until then the project's alerts are lost silently (`convention-cheatsheet` §9).
 
 The namespace and AppProject take their name from the **repo name** — the
 blueprint has no `name` field.
