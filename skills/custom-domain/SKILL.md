@@ -7,10 +7,18 @@ description: >-
   service ingress. The platform handles cert provisioning automatically;
   the only manual step is the DNS CNAME, which must point at the
   service's failover-aware global hostname
-  (`{namespace}-{service}.global.{env}.{org}.ingress.sh`).
+  (`{namespace}-{service}.global.{env}.{org}.ingress.sh`). Also covers a
+  custom name for a service published to the organisation's data centre
+  (`ingress.internalHosts`), which takes two DNS records instead of one.
 ---
 
 # Custom Domain
+
+This page is about a service published **on the internet**, the usual
+case. For a service published to the organisation's data centre
+(`ingress.from: [datacenter]`), go to
+[On the internal entrance](#on-the-internal-entrance-data-centre) below:
+the field and the DNS records are different.
 
 Two steps, in either order — nothing happens until both are true:
 
@@ -112,6 +120,114 @@ hosts were removed, that the service Certificate is `NotFound`. Do not accept
 the sync exit code or `Synced/Healthy` alone as proof of deletion. Keep the DNS
 record until the app stops serving the hostname. Repeat on every cluster that
 consumes the shared blueprint.
+
+## On the internal entrance (data centre)
+
+Only in an environment linked to the organisation's data centre, for a
+service that lists `datacenter` in `ingress.from`. The custom name is
+typically the one callers inside the data centre already use for the
+app, so nothing changes for them when the app moves to the platform.
+
+### 1. The blueprint
+
+```yaml
+services:
+  - name: api
+    image: registry.example.com/billing/api:1.4.2
+    plan: small
+    port: 8080
+    ingress:
+      enabled: true
+      from: [datacenter]
+      internalHosts:
+        - app.corp.example.com
+```
+
+Not `hosts`: that list is the internet side. Exact names only; a
+wildcard, or a name under the platform's own `<env>.<org>.ingress.sh`,
+is refused when the blueprint renders.
+
+### 2. Two DNS records per name
+
+In the organisation's own domain, created by whoever runs it. Once per
+name; neither changes afterwards.
+
+```
+app.corp.example.com.                  CNAME  <namespace>-api.internal.<env>.<org>.ingress.sh.
+_acme-challenge.app.corp.example.com.  CNAME  app.corp.example.com.acme.<env>.<org>.ingress.sh.
+```
+
+- The first sends callers to the environment's active cluster. Point it
+  at the `internal.<env>` name, never at a
+  `<cluster>.internal.<env>` one, so it follows a failover.
+- The second lets the platform prove to Let's Encrypt that it may hold a
+  certificate for the name. Its target is the name itself followed by
+  `.acme.<env>.<org>.ingress.sh`.
+
+The cluster prints the exact records it expects, for every name of the
+service:
+
+```bash
+kubectl get certificate <service>-internal-tls -n <namespace> \
+  -o jsonpath='{.metadata.annotations.platform\.lwsa\.tech/dns-records}'
+```
+
+### What you get
+
+- HTTPS on the custom name, with a Let's Encrypt certificate the
+  platform obtains and renews by **DNS validation**. Nothing has to be
+  reachable from the internet, and the name can resolve to a private
+  address. Allow about two minutes after both the blueprint and the
+  records exist.
+- The same `paths` and `sourceRanges` as the service's generated names.
+- On port 80 the custom name answers with a redirect to HTTPS. A caller
+  that cannot follow it has the generated name, which also answers plain
+  HTTP.
+- The name is served on every linked cluster of the environment, standby
+  included, so a failover needs no new certificate.
+- One certificate (Secret `<service>-internal-tls`) covers all the names
+  of the service. A name added without its `_acme-challenge` record
+  holds the new certificate back; the names that already worked keep the
+  old one meanwhile.
+- Every change to the list of names is a new certificate, on each linked
+  cluster. Let's Encrypt issues at most 5 a week for the same exact set
+  of names, so do not flip a list back and forth: with two clusters the
+  third round in a week is refused.
+- The name appears in the public certificate transparency logs, as with
+  any publicly trusted certificate.
+
+### Verify
+
+From a machine inside the data centre (the name resolves to a private
+address; from a laptop it times out):
+
+```bash
+dig +short CNAME _acme-challenge.app.corp.example.com   # the .acme. target
+kubectl get certificate <service>-internal-tls -n <namespace>   # Ready=True?
+curl -sv https://app.corp.example.com -o /dev/null 2>&1 | grep -E 'subject|issuer'
+```
+
+If the Certificate stays `Ready=False`: `kubectl describe challenge -n
+<namespace>`. Almost always the `_acme-challenge` record is missing, or
+points somewhere else. Create or fix the record and wait: the platform
+retries by itself. Until the certificate exists the name answers with a
+certificate that does not cover it (the platform's own, or the service's
+previous one), so clients report a name mismatch.
+
+### Removing a name
+
+Delete the entry from `internalHosts` and push. The certificate is
+reissued without the name and the name stops answering; when the last
+name goes, prune as in "Removing a domain" above (the Certificate and the
+Gateway `<service>-internal` are the resources to see gone). Remove the
+two DNS records afterwards.
+
+Note, only for a name whose `_acme-challenge` record never existed:
+removing it from the blueprint leaves a `Challenge` object in
+`Terminating` (`kubectl get challenges -n <namespace>`), which also
+holds a later deletion of the project. Ask the platform team to clear
+it; or create the record first, let the certificate issue, and remove
+the name afterwards.
 
 ## See also
 
