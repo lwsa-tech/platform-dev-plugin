@@ -218,9 +218,12 @@ See the `custom-domain` skill for the exact CNAME template.
   the blueprint. After the restore finishes and the data is checked, remove
   `restoreFrom` (keep the rest of the entry) and push: a database's backups
   start with that sync, a volume's at the next scheduled run. A `cnpg` /
-  `ferretdb` pod restarts once. After a day with the field still there, the
-  alert `RestoredWithoutBackup` fires, once a day. A `restoreFrom` left on a database also stops the whole blueprint
-  from rendering if the cluster has to be rebuilt in recovery mode.
+  `ferretdb` pod restarts once. A `restoreFrom` left on a database also
+  stops the whole blueprint from rendering if the cluster has to be rebuilt
+  in recovery mode.
+- **The alert `WithoutBackup`** reports, once a day at about 09:00 Brasília
+  time, each database that has gone a day without backup, whatever the
+  cause, and each restored volume still left out of the backup.
 - **A `cnpg` / `ferretdb` name is never reused.** Each database archives to
   `<namespace>/<release>/cnpg/<name>` in the cluster's backup bucket, and
   that path outlives the database. On every sync a hook
