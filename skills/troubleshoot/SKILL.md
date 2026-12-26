@@ -237,6 +237,21 @@ be the same type, and have backups. Check the operator's CR and events:
 `kubectl get <pxc|cluster|psmdb> -n <namespace>` /
 `kubectl describe job -n <namespace>`. Test restores in a non-prod env.
 
+**Alert `RestoredWithoutBackup`, or a restored database or volume with no
+backup.** `restoreFrom` is still in the blueprint, and while it is there the
+platform makes no backup of that item. Check that the restored data is
+right, then remove the `restoreFrom` block, keep the rest of the entry, and
+push. A database's backups start with that sync, a volume's at the next
+scheduled run. A `cnpg` / `ferretdb` pod restarts once, so choose the
+moment if it has a single replica. If the copy was only for a test, remove
+the whole entry instead. To confirm on `cnpg` / `ferretdb`:
+
+```bash
+kubectl get cluster <db> -n <namespace> \
+  -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}'
+# Expected: True
+```
+
 **dbServer stuck initializing.** `kubectl get events -n <namespace>
 --sort-by=.lastTimestamp | tail -20`. Common: PVC pending (storage
 capacity), plan too small for the engine (psmdb and rabbitmq require

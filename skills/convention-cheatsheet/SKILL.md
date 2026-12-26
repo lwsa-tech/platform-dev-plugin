@@ -204,13 +204,23 @@ See the `custom-domain` skill for the exact CNAME template.
 - **PVCs** are gp3 / RWO by default. `replicas: 1` is mandatory on any
   workload that mounts a volume.
 - **`ownership: "uid:gid"`** on a volume injects a `chown` init container.
-- **All PVCs are auto-included in the k8up backup schedule** (default:
-  hourly randomized within the hour, 2-day retention).
+- **All PVCs are auto-included in the k8up backup schedule**, except while
+  the volume has `restoreFrom` (see below). It runs every 6 hours, at a
+  minute that differs per project, and keeps the last 2 backups plus one a
+  day for 7 days.
 - **DB-server backups** use the operator's native flow: CNPG via the Barman
   Cloud Plugin, PXC / PSMDB via their respective operators.
 - **Restore** = `dbServer.restoreFrom.name`, which clones from a coexisting
   db-server of the same type. Failures only surface when the restore Job
   runs — test in a non-prod env first.
+- **`restoreFrom` turns backups off, on databases and volumes alike.** The
+  restored database or volume has no backup for as long as the field is in
+  the blueprint. After the restore finishes and the data is checked, remove
+  `restoreFrom` (keep the rest of the entry) and push: a database's backups
+  start with that sync, a volume's at the next scheduled run. A `cnpg` /
+  `ferretdb` pod restarts once. After a day with the field still there, the
+  alert `RestoredWithoutBackup` fires, once a day. A `restoreFrom` left on a database also stops the whole blueprint
+  from rendering if the cluster has to be rebuilt in recovery mode.
 - **A `cnpg` / `ferretdb` name is never reused.** Each database archives to
   `<namespace>/<release>/cnpg/<name>` in the cluster's backup bucket, and
   that path outlives the database. On every sync a hook

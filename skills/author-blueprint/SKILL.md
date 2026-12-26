@@ -283,6 +283,9 @@ Required: `name`, `type`, `plan`. Types and their rules:
   surface only when the restore Job runs. For `cnpg` / `ferretdb` the
   source may also be a deleted database whose backups are still in the
   bucket; the new database needs a different name.
+  **The restored database has no backup while `restoreFrom` is in the
+  blueprint**: once the restore finished and the data is checked, remove
+  the field and push. Always tell the developer about this second step.
 - **`cnpg` / `ferretdb` names are single-use.** A deleted database's
   backups stay in the bucket, so a new database under the same name is
   refused at sync (`Job/<name>-reuse-check` fails and nothing is created).
@@ -333,7 +336,8 @@ creds Secret `<name>-rabbitmq-default-user`, injected via
 
 Required: `name`, `size` (e.g. `10Gi`). Renders a gp3 RWO PVC,
 auto-included in the k8up backup schedule. `restoreFrom {name}` restores
-from a restic snapshot of another volume. Mount via
+from a restic snapshot of another volume; as with databases, the volume has
+no backup until `restoreFrom` is removed after the restore. Mount via
 `services[].mountVolumes` — and remember `replicas: 1`.
 
 ## configmaps[] and secrets[]
