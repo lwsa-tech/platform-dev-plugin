@@ -81,7 +81,9 @@ Required: `name`, `image`, `plan`. Everything else opts in:
     service's `port`. Everything no listed path matches keeps going to
     this service. The path is passed on unchanged (no rewrite), `/api`
     matches `/api` and `/api/users` but not `/apix`, and the target needs
-    no ingress of its own. See the example below.
+    no ingress of its own. See the example below, and the
+    `path-routing` skill for what the target must support and for running
+    a second version of a service beside the current one.
   - `from` — where the service is published: `[internet]` (default),
     `[datacenter]`, or both. See "Data centre" below.
   - `internalHosts` — custom names for the data-centre side, the

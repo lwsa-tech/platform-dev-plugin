@@ -152,6 +152,7 @@ See the `seal-secret` skill for the workflow.
   matching prefix wins; everything else stays with the service that owns
   the ingress. The rules live in the same route, so they cover every
   hostname of the service (custom ones included) and its `sourceRanges`.
+  Skill: `path-routing`.
 
 See the `custom-domain` skill for the exact CNAME template.
 

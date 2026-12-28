@@ -2,7 +2,7 @@
 
 Claude Code plugin for developers on the lwsa-tech platform. Bundles:
 
-- **Skills** — convention cheatsheet, blueprint authoring, project bootstrap, sealing, db-shell, custom domains, image workflow, troubleshooting, project lifecycle, request-trust.
+- **Skills** — convention cheatsheet, blueprint authoring, project bootstrap, sealing, db-shell, custom domains, path routing, image workflow, troubleshooting, project lifecycle, request-trust.
 - **MCP** — connects to the platform's MCP server at `https://landing-zone.platform.lwsa.tech/mcp` (served by the landing-zone backend; OAuth via Keycloak).
 
 ## Install
@@ -31,8 +31,8 @@ skills/<skill>/SKILL.md      # one directory per skill
 
 ## Status
 
-All 12 skills have full content: 4 load-bearing (`convention-cheatsheet`,
-`dev-onboarding`, `create-project`, `seal-secret`) and 8 fleshed out from
-the original stubs (`author-blueprint`, `helm-chart-author`,
+All 13 skills have full content: 4 load-bearing (`convention-cheatsheet`,
+`dev-onboarding`, `create-project`, `seal-secret`), `path-routing`, and 8
+fleshed out from the original stubs (`author-blueprint`, `helm-chart-author`,
 `images-and-registry`, `db-shell`, `custom-domain`, `troubleshoot`,
 `request-trust`, `project-lifecycle`).
