@@ -167,6 +167,13 @@ target service with the path unchanged: `/api/users` arrives as
 A blueprint whose `paths[].service` names a service that does not exist
 in the same blueprint is refused at render, with the name in the message.
 
+**`403` under one path only, or a path that should be restricted is
+open.** Look at the `sourceRanges` of that `ingress.paths` entry: it
+replaces the service's list for the path. The `sourceRanges` of the
+service the path leads to do not count: they guard that service's own
+hostnames. The address compared is the caller's public one on the
+internet side, and its own one on the data-centre side.
+
 **Internal hostname (`...internal.<env>.<org>.ingress.sh`) does not
 answer.** These names resolve to a private address and only work from
 inside the data centre; from a laptop or from the internet they time

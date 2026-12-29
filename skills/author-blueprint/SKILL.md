@@ -76,7 +76,7 @@ Required: `name`, `image`, `plan`. Everything else opts in:
   and `<namespace>-<service>.<cluster>.local.<env>.<org>.ingress.sh`.
   `hosts` adds custom domains (see `custom-domain` skill); `sourceRanges`
   is an allowlist of caller CIDRs.
-  - `paths[] {path, service}` — sends a path prefix of this service's
+  - `paths[] {path, service, sourceRanges[]}` — sends a path prefix of this service's
     hostnames to **another service of the same blueprint**, on that
     service's `port`. Everything no listed path matches keeps going to
     this service. The path is passed on unchanged (no rewrite), `/api`
@@ -84,6 +84,8 @@ Required: `name`, `image`, `plan`. Everything else opts in:
     no ingress of its own. See the example below, and the
     `path-routing` skill for what the target must support and for running
     a second version of a service beside the current one.
+    `sourceRanges` on a path limits who may call that path only
+    (`/admin`, `/sidekiq`), and `service` may then be this same service.
   - `from` — where the service is published: `[internet]` (default),
     `[datacenter]`, or both. See "Data centre" below.
   - `internalHosts` — custom names for the data-centre side, the

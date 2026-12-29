@@ -4,7 +4,8 @@ description: >-
   Use this skill when a developer asks to send a path of a service's
   address to another service: "serve /api from the backend", "put the
   admin panel under /admin", "one hostname, several services", "route
-  /v2 to the new version", or to run a second version of a service (a
+  /v2 to the new version", to let only some addresses reach one path
+  ("/admin only from the office", "restrict /sidekiq by IP"), or to run a second version of a service (a
   branch, a preview, a release candidate) beside the current one under a
   path of the same address. Covers writing `ingress.paths`, adding the
   target service, what the application itself must support, checking the
@@ -39,8 +40,59 @@ services:
 - The prefix matches whole segments: `/api` takes `/api` and
   `/api/users`, not `/apix`. The longest matching prefix wins, whatever
   the order. `/` cannot be listed: it is the service itself.
-- The rule covers every hostname of the service, custom ones included,
-  and falls under the same `sourceRanges`.
+- The rule covers every hostname of the service, custom ones included.
+  It follows the service's `sourceRanges`, unless it has its own (next
+  section).
+
+## Limiting who may call one path
+
+`sourceRanges` on a path entry replaces the service's list for that path,
+and leaves the rest of the service as it was:
+
+```yaml
+services:
+  - name: web
+    image: registry.example.com/shop/web:1.4.0
+    plan: nano
+    port: 3000
+    ingress:
+      enabled: true                 # open to everybody
+      paths:
+        - path: /sidekiq
+          service: web              # the same service may answer it
+          sourceRanges:
+            - 203.0.113.0/24        # everybody else gets 403
+```
+
+- **It is the entry's list that counts.** The `sourceRanges` of the
+  service the path leads to guard that service's own hostnames, not this
+  path. If the target also has an `ingress`, restrict both.
+- **The other way round:** in a service limited by `sourceRanges`,
+  `sourceRanges: [0.0.0.0/0]` on a path opens that path only.
+- **Which address is compared:** on the internet side, the public address
+  the caller leaves from; with `from: [datacenter]`, the caller's own
+  address in the data centre. The same list applies on both sides, so a
+  service published to both lists both kinds. IPv4 only.
+- **Removing the list** returns the path to the service's rule at once.
+  What stays until the project is synced with pruning is the filter
+  object, with no effect.
+- It limits addresses and does not replace a login: an administration
+  page still needs its own.
+
+**Always check it.** An environment on a platform version before `v2.9.1`
+ignores the field without any message, and the path stays **open**. After
+the sync, the filter has to exist:
+
+```bash
+kubectl -n <namespace> get securitypolicies.gateway.envoyproxy.io -o json \
+  | jq -r '.items[].metadata.annotations["platform.lwsa.tech/path"] // empty'
+# expected: the path, for example /sidekiq
+```
+
+If it does not, take the path out of service (or give it a login) and ask
+the platform operator for the update. Then call it from an address that
+is not on the list, on every hostname of the service: `403` under the
+path, the usual answer everywhere else.
 
 ## The application must know its path
 

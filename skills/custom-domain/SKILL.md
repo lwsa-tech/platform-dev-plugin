@@ -65,7 +65,9 @@ services:
 
 The auto-generated hostnames stay active alongside your custom ones.
 `ingress.sourceRanges` (CIDR list) is available if the service must be
-IP-restricted — it applies to all hosts on the Ingress.
+IP-restricted — it applies to all hosts on the Ingress. To restrict one
+path only, put `sourceRanges` on its `ingress.paths` entry (`path-routing`
+skill); it also covers every host.
 
 ## Certificates — automatic, but chain-dependent
 

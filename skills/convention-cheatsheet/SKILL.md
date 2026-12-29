@@ -146,12 +146,17 @@ See the `seal-secret` skill for the workflow.
   automatically (HTTP-01) once the CNAME chain resolves.
 - **Standby / recovery clusters emit no certs**, by design. Custom-domain
   validation happens only against the active cluster.
-- **Path rules** (`services[].ingress.paths[] {path, service}`): a path
+- **Path rules** (`services[].ingress.paths[] {path, service, sourceRanges}`): a path
   prefix of the service's hostnames goes to another service of the same
   blueprint, on that service's `port`, without rewriting. The longest
   matching prefix wins; everything else stays with the service that owns
   the ingress. The rules live in the same route, so they cover every
-  hostname of the service (custom ones included) and its `sourceRanges`.
+  hostname of the service (custom ones included).
+- **Who may call a path**: a path follows the `sourceRanges` of the
+  service that owns the ingress. With a `sourceRanges` of its own, that
+  list replaces the service's for that path only. The `sourceRanges` of
+  the **target** service never apply to the path: they guard the target's
+  own hostnames.
   Skill: `path-routing`.
 
 See the `custom-domain` skill for the exact CNAME template.
