@@ -4,10 +4,8 @@ description: >-
   Use this skill when a developer asks to send a path of a service's
   address to another service: "serve /api from the backend", "put the
   admin panel under /admin", "one hostname, several services", "route
-  /v2 to the new version", to let only some addresses reach one path
-  ("/admin only from the office", "restrict /sidekiq by IP"), or to run a second version of a service (a
-  branch, a preview, a release candidate) beside the current one under a
-  path of the same address. Covers writing `ingress.paths`, adding the
+  /v2 to the new version", or to let only some addresses reach one path
+  ("/admin only from the office", "restrict /sidekiq by IP"). Covers writing `ingress.paths`, adding the
   target service, what the application itself must support, checking the
   result, and taking the path away again.
 ---
@@ -110,43 +108,6 @@ application's code how it learns the prefix:
 If the target's `healthCheck.path` is under the prefix once the setting is
 on, change it too: the check goes to the pod directly, and one that never
 passes keeps the service without traffic.
-
-## A second version beside the current one
-
-To try another image of a service that already runs, without touching what
-its users see, add a second service and a path that leads to it. Ask for,
-or find out: the image tag, the path, and the environment. If the person
-names a branch, find the tag its build pushed; do not guess it.
-
-1. **Copy the service's entry** under another name, for example
-   `web-preview`, in the same `<env>/blueprint.yaml`. Change:
-   - `image`: the other version's tag.
-   - The settings that carry the path (table above), and any setting that
-     holds the service's own public address. Write them in the copy's `envVars`: a value
-     there wins over the same name in a `configmaps` entry both share.
-   - `ingress`: remove it. The path rule is enough.
-   - `replicas: 1`, and no `autoscaling`, unless it is to take real load.
-     It runs, and costs, until it is removed: there is no idle state.
-2. **Add the path** to the current service: `{path: /preview, service:
-   web-preview}`.
-3. **Leave out any mark for a deploy pipeline.** Some projects have a
-   pipeline that writes each new version into the blueprint, on the lines
-   that carry a mark, usually a comment at the end of the `image:` line
-   (such as `# auto-deploy`); the top of the file normally says so. Do not
-   copy the mark to the second service, or the next build replaces the
-   version being tried. Tell the person: this version changes only when
-   somebody changes it here.
-4. **Think about what the two versions share.** They read the same
-   `configmaps`, `secrets`, databases, queues and volumes as the original,
-   unless the copy names others. In particular:
-   - A database migration in the new version changes the database under
-     the current one.
-   - A worker is a separate service. Copy it only if the new version's
-     jobs need the new code: both workers then take jobs from the same
-     queue, and either may run any job. Give the copy its own queue if the
-     application has a setting for it.
-   - Do not copy `cronjobs`: they would run twice.
-   - Volumes that only one pod may mount cannot be shared by the copy.
 
 ## Commit, and check that it runs
 
