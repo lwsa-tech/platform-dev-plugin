@@ -190,7 +190,7 @@ runs there, and how it is removed.
 
   ```bash
   argocd app get argocd/<repo>-blueprint --grpc-web -o json \
-    | jq -r '.status.resources[]? | select(.requiresPruning == true) | "\(.kind)/\(.name)"'
+    | jq -r '.status.resources[]? | select(.requiresPruning == true and .hook != true) | "\(.kind)/\(.name)"'
   # for one removed service: its Deployment, its Service and its network policy
   ```
 

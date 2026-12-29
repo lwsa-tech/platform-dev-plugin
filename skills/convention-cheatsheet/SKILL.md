@@ -326,10 +326,17 @@ resource still requires pruning:
 
 ```bash
 argocd app get argocd/<repo>-blueprint --grpc-web -o json \
-  | jq -e '[.status.resources[]? | select(.requiresPruning == true)] | length == 0'
+  | jq -e '[.status.resources[]?
+      | select(.requiresPruning == true and .hook != true)] | length == 0'
 kubectl get <kind> <removed-name> -n <namespace>
 # expect: Error from server (NotFound)
 ```
+
+`.hook != true` leaves out the jobs that ArgoCD runs as a step of each
+sync: one of the blueprint's `jobs` with a `hook`, or a check of the
+platform's own. A finished one can stay in the namespace for a while.
+ArgoCD marks it `requiresPruning`, but a prune never deletes it, so it
+says nothing about the removal.
 
 For a project Helm Application, use `<repo>-chart`; the same revisions-array
 check works. Repeat the complete sequence against each affected cluster. A
