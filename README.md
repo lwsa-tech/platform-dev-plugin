@@ -7,13 +7,29 @@ Claude Code plugin for developers on the lwsa-tech platform. Bundles:
 
 ## Install
 
-The plugin is distributed via Claude Code's plugin mechanism. From a Claude Code session:
+This repository is also the marketplace (`lwsa-platform`) that lists the plugin. From a terminal:
 
 ```
-/plugin install lwsa-tech/platform-dev-plugin
+claude plugin marketplace add lwsa-tech/platform-dev-plugin
+claude plugin install platform-dev@lwsa-platform
 ```
 
 Authentication to the MCP endpoint uses the platform's Keycloak. The first call triggers the OAuth flow; subsequent calls reuse the bearer.
+
+## Update
+
+Claude Code does not update this plugin by itself until you turn that on. Do it once: type `/plugin` in a session, open the **Marketplaces** tab, select `lwsa-platform` and enable auto-update. From then on Claude Code looks for a new version when it starts.
+
+To update right away, from a terminal:
+
+```
+claude plugin marketplace update lwsa-platform
+claude plugin update platform-dev@lwsa-platform
+```
+
+Then restart Claude Code, or type `/reload-plugins` in an open session.
+
+`plugin.json` has no `version` on purpose: without it, every commit on `main` counts as a new version. With a fixed `version`, users stay on their old copy until that text changes.
 
 ## What this plugin is *not*
 
